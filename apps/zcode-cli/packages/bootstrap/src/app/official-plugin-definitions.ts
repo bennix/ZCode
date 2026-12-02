@@ -377,7 +377,8 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
       "../../../zcode-cua-plugin",
     ],
     requiredSeedPaths: OFFICIAL_CUA_REQUIRED_SEED_PATHS,
-    runtimeTopLevelPaths: ["bin"],
+    // Cua Driver 许可是必需种子资产；未列入收集白名单会让首启完整性检查拒绝整个插件。
+    runtimeTopLevelPaths: ["bin", "LICENSE.cua-driver"],
     // 迁移必须同步提升种子版本，避免已安装用户继续读取旧执行器技能。
     version: "0.8.0",
   },

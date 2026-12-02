@@ -43,3 +43,7 @@ Windows x64 CI 曾在静默安装启动后约 4 秒，以 `0xC0000005` 崩溃；
 细分诊断候选构建 `38096288223` 两架构成功；独立安装验收 `38097633311` 的 x64 再次复现崩溃。最后完整阶段是 `user-folder-query-completed`，未到 `user-folder-pointer-read-completed`：故障已定位为 electron-builder 的 `setInstallModePerUser` 在 `SHGetKnownFolderPath` 成功后，通过 `System::Call '*$2(&w${NSIS_MAX_STRLEN} .s)'` 读取返回指针。修复应只替换首次普通用户安装目录的该已确认故障路径：直接使用上游本来提供的 `$LocalAppData\Programs\${APP_FILENAME}`，不再通过 `System.dll` 查询和解引用已知文件夹指针。已有用户安装从 HKCU 读取 `InstallLocation` 的路径和显式 `/D` 覆盖保持原顺序；机器范围安装和卸载逻辑不变。首次安装若系统把 `FOLDERID_UserProgramFiles` 指向非默认位置，将使用 `$LocalAppData\Programs`，这是为消除崩溃而接受的明确行为变化。需用安装器两架构从零安装、首次设置、About 检查及重复安装验证；只成功一次不证明间歇性崩溃消失。
 
 候选验收允许只提供一个平台的成功构建 run ID 与完整源码 SHA，用于单独验证 Windows 安装器或 Linux 包；未提供的平台 job 全部跳过，不能偷偷改从已发布 Release 下载。提供两个 run ID 时执行全平台检查。发布版模式仍要求三个候选输入都为空，并校验固定的公开资产哈希。
+
+## 2026-12-03: Cua Driver seed completeness
+
+The installed-app E2E reached the main window but Computer Use was unavailable. The producer staged LICENSE.cua-driver and required it for seeding, while the runtime filesystem collector's allowlist omitted it. The required asset check then rejected the entire plugin on a clean profile. Declare LICENSE.cua-driver in the Computer Use definition's runtimeTopLevelPaths alongside bin; preserve strict completeness validation and the default-disabled permission model. Regression checks must exercise the actual file collector and all required seed paths, then run first-use settings E2E from the packaged app outside the checkout. Rebuild every platform from the corrected commit before publishing.
