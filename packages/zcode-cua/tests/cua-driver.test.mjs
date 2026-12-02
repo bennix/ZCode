@@ -180,3 +180,20 @@ test("failed startup is not retried within a request and does not poison later e
   assert.equal(attempts, 2);
   await runtime.dispose();
 });
+
+test("Wayland backend is derived from Linux session without inheriting permission bypasses", () => {
+  const input = {
+    WAYLAND_DISPLAY: "wayland-0",
+    XDG_SESSION_TYPE: "wayland",
+    CUA_DRIVER_RS_ENABLE_WAYLAND: "0",
+    CUA_DRIVER_DANGEROUSLY_BYPASS_APPROVALS: "1",
+  };
+  const native = cuaDriverEnvironment(input, "linux");
+  assert.equal(native.CUA_DRIVER_RS_ENABLE_WAYLAND, "1");
+  assert.equal(native.CUA_DRIVER_PERMISSION_MODE, "standard");
+  assert.equal(native.CUA_DRIVER_DANGEROUSLY_BYPASS_APPROVALS, undefined);
+  assert.equal(cuaDriverEnvironment({...input, XDG_SESSION_TYPE: ""}, "linux").CUA_DRIVER_RS_ENABLE_WAYLAND, "1");
+  assert.equal(cuaDriverEnvironment({...input, XDG_SESSION_TYPE: "x11"}, "linux").CUA_DRIVER_RS_ENABLE_WAYLAND, undefined);
+  for (const platform of ["darwin", "win32"])
+    assert.equal(cuaDriverEnvironment(input, platform).CUA_DRIVER_RS_ENABLE_WAYLAND, undefined);
+});

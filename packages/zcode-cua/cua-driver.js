@@ -63,11 +63,20 @@ export function resolveCuaDriverPath(env, platform, arch) {
   );
 }
 
-export function cuaDriverEnvironment(env) {
+export function cuaDriverEnvironment(env, platform = process.platform) {
   // 修复依据：宿主环境中的旁路开关不能悄悄改变 ZenCode 已有的权限边界。
   const clean = { ...process.env, ...env };
   for (const key of Object.keys(clean)) if (key.startsWith("CUA_DRIVER_")) delete clean[key];
-  return { ...clean, CUA_DRIVER_EMBEDDED: "1", CUA_DRIVER_PERMISSION_MODE: "standard" };
+  // 上游原生 Wayland 后端需显式选择；清除外部旁路开关后，仅按真实桌面会话恢复此平台选项。
+  const sessionType = clean.XDG_SESSION_TYPE?.trim().toLowerCase();
+  const nativeWayland = platform === "linux" && sessionType !== "x11" &&
+    (sessionType === "wayland" || Boolean(clean.WAYLAND_DISPLAY?.trim()));
+  return {
+    ...clean,
+    ...(nativeWayland ? { CUA_DRIVER_RS_ENABLE_WAYLAND: "1" } : {}),
+    CUA_DRIVER_EMBEDDED: "1",
+    CUA_DRIVER_PERMISSION_MODE: "standard",
+  };
 }
 
 export function createCuaDriverRuntime({
@@ -81,7 +90,7 @@ export function createCuaDriverRuntime({
   const start =
     startHost ??
     (() =>
-      McpHost.start(resolveCuaDriverPath(env, platform, arch), cuaDriverEnvironment(env), {
+      McpHost.start(resolveCuaDriverPath(env, platform, arch), cuaDriverEnvironment(env, platform), {
         args: ["mcp", "--direct", "--embedded"],
         protocolVersion: "2025-06-18",
         replaceEnv: true,
