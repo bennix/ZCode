@@ -23,6 +23,8 @@ const socketName = "wayland-zencode-smoke";
 const environment = {
   ...process.env,
   GDK_BACKEND: "wayland",
+  // headless Weston 没有 GPU；固定 GTK 软件渲染，避免默认 GL 初始化阻塞测试窗口。
+  GSK_RENDERER: "cairo",
   GTK_A11Y: "atspi",
   LANG: "C.UTF-8",
   WAYLAND_DISPLAY: socketName,
