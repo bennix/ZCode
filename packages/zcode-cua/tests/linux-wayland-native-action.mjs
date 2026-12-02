@@ -48,6 +48,7 @@ weston.stderr.on("data", (chunk) => {
   westonError = (westonError + chunk.toString()).slice(-4096);
 });
 let zenity;
+let zenityError = "";
 let runtime;
 const context = { workspaceKey: "native-wayland-smoke", sessionId: "dialog", runtimeScope: "main" };
 
@@ -88,8 +89,9 @@ try {
       "--ok-label=ZenCodeConfirm",
       "--cancel-label=ZenCodeCancel",
     ],
-    { env: environment, stdio: "ignore" },
+    { env: environment, stdio: ["ignore", "ignore", "pipe"] },
   );
+  zenity.stderr.on("data", chunk => { zenityError = (zenityError + chunk.toString()).slice(-6000); });
   runtime = createComputerUseRuntime({
     arch: process.arch,
     env: environment,
@@ -124,6 +126,9 @@ try {
       : [zenity.exitCode];
   assert.equal(exit[0], 0, "Zenity must accept the button action");
   console.log("[computer-use] Linux Wayland AT-SPI observation and native click passed");
+} catch (error) {
+  console.error({zenityExit: zenity?.exitCode, zenityError, westonError});
+  throw error;
 } finally {
   if (runtime) await runtime.dispose();
   zenity?.kill();

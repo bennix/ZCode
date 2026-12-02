@@ -1,0 +1,17 @@
+name: Cua native diagnostics
+on:
+  workflow_dispatch:
+jobs:
+  wayland:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.14.0
+      - run: sudo apt-get update && sudo apt-get install -y weston dbus-x11 at-spi2-core zenity libglib2.0-bin gsettings-desktop-schemas
+      - run: node apps/zcode-cli/packages/zcode-cua-plugin/scripts/build-native.mjs
+      - run: dbus-run-session -- node packages/zcode-cua/tests/linux-wayland-native-action.mjs
+        env:
+          ZCODE_CUA_PLUGIN_ROOT: apps/zcode-cli/packages/zcode-cua-plugin

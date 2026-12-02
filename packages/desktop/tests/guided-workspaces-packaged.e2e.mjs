@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, execFile } from "node:child_process";
 import { access, mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
+import { promisify } from "node:util";
 import { chromium } from "playwright-core";
 
 async function freePort() {
@@ -115,9 +116,13 @@ test("packaged first-use Studio and Agent board show task before advanced settin
   } finally {
     await browser?.close();
     if (child.exitCode === null && child.signalCode === null) {
-      child.kill("SIGTERM");
-      await new Promise((exit) => child.once("exit", exit));
+      const exited = new Promise((exit) => child.once("exit", exit));
+      // Windows SIGTERM 只结束 Electron 主进程，Host/Agent 仍持有临时工作区；先结束本测试的进程树。
+      if (process.platform === "win32") {
+        await promisify(execFile)("taskkill", ["/pid", String(child.pid), "/T", "/F"]);
+      } else child.kill("SIGTERM");
+      await exited;
     }
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 });
