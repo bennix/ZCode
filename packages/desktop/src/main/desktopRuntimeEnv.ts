@@ -5,7 +5,7 @@ import { join, resolve, win32 } from "node:path";
 import type { ConnectOptions } from "@zcode/server/remote";
 import { listSSHConfigAliasesFromLocalConfig } from "@zcode/services/node";
 import { DEV_HELPER_APP_NAME, HELPER_APP_NAME } from "@zcode/zcode-cua/broker/helperConstants";
-import { resolveMacComputerUseExecutablePath } from "@zcode/zcode-cua";
+import { resolveCuaDriverPath } from "@zcode/zcode-cua";
 import {
   ZCODE_APP_VERSION_ENV,
   ZCODE_AGENT_RUNTIME,
@@ -404,7 +404,10 @@ export function resolveBundledGlmBinaryPath(): string | undefined {
 }
 
 export function resolveBundledMacCuaPluginRoot(): string | undefined {
-  if (process.platform !== "darwin") return undefined;
+  return process.platform === "darwin" ? resolveBundledCuaPluginRoot() : undefined;
+}
+
+export function resolveBundledCuaPluginRoot(): string | undefined {
   const platformKey = resolvePlatformKeyForPackagedApp();
   // 当前桌面 Agent 是 resources/glm/zcode.cjs；旧 native zcode-agent 路径可能根本不存在。
   // 插件与 JS bundle 同属 glm 资产，直接从各环境的 glm 根解析，避免拿不存在的旧二进制定位。
@@ -432,7 +435,11 @@ export function resolveBundledMacCuaPluginRoot(): string | undefined {
       "zcode-cua-plugin",
     ),
   ].filter((root): root is string => Boolean(root));
-  return roots.find((root) => existsSync(resolveMacComputerUseExecutablePath(root)));
+  return roots.find((root) =>
+    existsSync(
+      resolveCuaDriverPath({ ZCODE_CUA_PLUGIN_ROOT: root }, process.platform, process.arch),
+    ),
+  );
 }
 
 function resolveHostProcessBinaryEnv(

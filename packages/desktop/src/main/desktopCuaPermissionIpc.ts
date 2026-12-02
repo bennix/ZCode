@@ -1,6 +1,10 @@
 import { ipcMain } from "electron";
 import { PlatformChannels, type Locale } from "@zcode/shared";
-import { resolveBundledMacCuaPluginRoot } from "./desktopRuntimeEnv.js";
+import { listComputerApplications } from "@zcode/zcode-cua";
+import {
+  resolveBundledCuaPluginRoot,
+  resolveBundledMacCuaPluginRoot,
+} from "./desktopRuntimeEnv.js";
 import { launchNativeMacCuaOnboarding } from "./nativeCuaOnboarding.js";
 
 function operationIdOf(value: unknown): string | null {
@@ -11,6 +15,31 @@ export function registerCuaPermissionIpcHandlers(_options: {
   logger: { info: (...args: unknown[]) => void; warn: (...args: unknown[]) => void };
   currentApplicationLocale: () => Locale;
 }): void {
+  const inventories = new Map<
+    number,
+    Promise<Awaited<ReturnType<typeof listComputerApplications>>>
+  >();
+  ipcMain.handle(PlatformChannels.ListComputerApplications, (event) => {
+    const existing = inventories.get(event.sender.id);
+    if (existing) return existing;
+    const controller = new AbortController();
+    const cancel = () => controller.abort();
+    event.sender.once("destroyed", cancel);
+    const request = (async () => {
+      const pluginRoot = resolveBundledCuaPluginRoot();
+      if (!pluginRoot) throw new Error("Computer Use executor is not installed");
+      return listComputerApplications({
+        pluginRoot,
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),
+      });
+    })().finally(() => {
+      event.sender.removeListener("destroyed", cancel);
+      inventories.delete(event.sender.id);
+    });
+    inventories.set(event.sender.id, request);
+    return request;
+  });
+
   // 授权子进程由 Main 持有；取消键同时绑定 webContents id 和本次操作 id，不能跨窗口取消。
   const operations = new Map<string, AbortController>();
   const keyOf = (senderId: number, operationId: string) => `${senderId}\0${operationId}`;

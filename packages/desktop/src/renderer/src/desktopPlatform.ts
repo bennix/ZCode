@@ -157,6 +157,11 @@ export function createDesktopPlatform(options: {
     skipUpdateVersion: (version) => window.zcode.skipUpdateVersion?.(version) ?? Promise.resolve(),
     quitAndInstallUpdate: () => window.zcode.quitAndInstallUpdate(),
     getInstalledEditors: () => window.zcode.getInstalledEditors(),
+    listComputerApplications: () => {
+      if (!window.zcode.listComputerApplications)
+        return Promise.reject(new Error("Application discovery unavailable"));
+      return window.zcode.listComputerApplications();
+    },
     getApplicationIcon: (bundleId) =>
       window.zcode.getApplicationIcon?.(bundleId) ?? Promise.resolve(null),
     openInEditor: (editorId, path, editorOptions) =>

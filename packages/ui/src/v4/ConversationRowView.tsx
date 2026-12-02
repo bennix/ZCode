@@ -1048,6 +1048,9 @@ const UserInputRowView = memo(function UserInputRowView({
       <RowShell rowId={row.rowId} className="flex flex-col items-end">
         <ChatPromptEditor
           workspacePath={context.workspacePath}
+          // 编辑历史消息同样需要远端作用域，否则会错误展示本机应用选择器。
+          workspaceIdentity={context.workspaceIdentity}
+          remoteSessionId={context.workspaceRemoteSessionId}
           taskId={context.sessionId ?? null}
           initialValue={parsedPrompt.visibleContent}
           submitting={submitting}

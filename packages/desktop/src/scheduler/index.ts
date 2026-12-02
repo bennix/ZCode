@@ -19,7 +19,6 @@ import {
   type ZCodeAutomation,
   type ZCodeAutomationTrigger,
   type ZCodeAutomationRun,
-  type ZCodeOffPeakTask,
 } from "@zcode/shared";
 import type { MainToSchedulerMessage, SchedulerToMainMessage } from "./schedulerProtocol.js";
 import { settleManualClaimForDispatchResult } from "./manualClaimRelease.js";
@@ -237,7 +236,10 @@ async function reportOffPeakActiveCount(): Promise<void> {
  * 认领后派发闲时任务。退避中的任务立即释放认领等下轮（进程内退避表；每轮 claim+release
  * 两次写，任务数小、WAL 下开销可忽略——若退避任务成规模再把退避下沉进 claimDue）。
  */
-async function handleOffPeakClaimed(task: ZCodeOffPeakTask, now: number): Promise<void> {
+async function handleOffPeakClaimed(
+  task: Awaited<ReturnType<typeof offPeakRepo.claimDue>>[number],
+  now: number,
+): Promise<void> {
   const retryAt = offPeakRetryAt.get(task.offPeakTaskId) ?? 0;
   if (retryAt > now) {
     await offPeakRepo.releaseClaim(task.offPeakTaskId, { now });

@@ -373,9 +373,9 @@ export async function createElectronBrowserWebmRecorder(
     if (!closed) fail(recorderError(`recorder renderer exited: ${details.reason ?? "unknown"}`));
   };
   recorderWindow.webContents.on("render-process-gone", onRendererGone);
+  // Electron 当前接口把日志内容放在首个事件对象，第二参数是已弃用的数字 level。
   const onConsoleMessage = (
-    _event: unknown,
-    details: { level?: string; message?: string },
+    details: Electron.Event<Electron.WebContentsConsoleMessageEventParams>,
   ): void => {
     debug?.(
       `[browser-recording] recorder console level=${details.level ?? "unknown"} message=${details.message ?? ""}`,

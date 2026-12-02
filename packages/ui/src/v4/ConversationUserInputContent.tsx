@@ -1,3 +1,4 @@
+import { CuaAppSummaryIcon } from "@/ToolCallBlocks/renderers/cuaAppSummaryIcon.js";
 import { memo, useState } from "react";
 import {
   Bot,
@@ -114,6 +115,14 @@ function V4UserInputMention({
     );
   }
 
+  if (part.type === "application") {
+    return (
+      <span className={mentionClassName("applications")}>
+        <CuaAppSummaryIcon bundleId={part.bundleId} name={part.label} />
+        {part.label}
+      </span>
+    );
+  }
   if (part.type === "plugin") {
     // Plugin 引用在气泡里渲染为 chip：不进 file 分支、不可作外链打开。
     return (

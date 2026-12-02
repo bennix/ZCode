@@ -549,7 +549,11 @@ export class OffPeakTaskRepo {
    * 原子 claim_running 0→1。FIFO 序按 queued_at（权威序由服务端取号顺序保证）。
    * 同时回收认领超时（claimed_at 过期）的僵尸认领。
    */
-  async claimDue(now: number): Promise<ZCodeOffPeakTask[]> {
+  async claimDue(
+    now: number,
+  ): Promise<
+    (ZCodeOffPeakTask & { modelSelection: NonNullable<ZCodeOffPeakTask["modelSelection"]> })[]
+  > {
     await this.ensureReady();
     const db = this.getDatabase();
     db.exec("BEGIN IMMEDIATE");
@@ -566,7 +570,9 @@ export class OffPeakTaskRepo {
           ORDER BY queued_at ASC, created_at ASC`,
         )
         .all() as unknown as OffPeakTaskRow[];
-      const claimed: ZCodeOffPeakTask[] = [];
+      const claimed: (ZCodeOffPeakTask & {
+        modelSelection: NonNullable<ZCodeOffPeakTask["modelSelection"]>;
+      })[] = [];
       const claim = db.prepare(
         `UPDATE off_peak_tasks
         SET claim_running = 1, claimed_at = @now, updated_at = @now
@@ -575,10 +581,15 @@ export class OffPeakTaskRepo {
       for (const row of dueRows) {
         // 历史行可能没有 Provider 身份；它们必须留在列表等待修复，但不能被
         // scheduler 认领。逐行跳过还能保证一条旧记录不阻塞后续健康任务。
-        if (!readOffPeakModelSelection(row)) continue;
+        const modelSelection = readOffPeakModelSelection(row);
+        if (!modelSelection) continue;
         const res = claim.run({ id: row.off_peak_task_id, now });
         if (res.changes === 1) {
-          claimed.push(rowToTask({ ...row, claim_running: 1, claimed_at: now }));
+          // 认领契约保留刚刚校验的 Selection，避免退回可缺失模型的历史列表类型。
+          claimed.push({
+            ...rowToTask({ ...row, claim_running: 1, claimed_at: now }),
+            modelSelection,
+          });
         }
       }
       db.exec("COMMIT");

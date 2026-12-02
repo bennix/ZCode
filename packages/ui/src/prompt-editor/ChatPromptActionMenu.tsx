@@ -1,3 +1,4 @@
+import { useComputerApplicationAttachment } from "@/hooks/useComputerApplicationAttachment.js";
 import { ContextMentionOptionContent } from "@/mentions/components/ContextMentionOptionContent.js";
 import { useFileMentionProvider } from "@/mentions/providers/fileMentionProvider.js";
 import { useSessionsMentionProvider } from "@/mentions/providers/sessionsMentionProvider.js";
@@ -9,7 +10,7 @@ import { getSessionMentionWorkspaceScope } from "@/mentions/mentionPanelRouting.
 import { useChatViewActiveTaskProvider } from "@/v4/activeTaskProvider.js";
 import { useMemo, useRef, useState, type MutableRefObject } from "react";
 import type { EditorState } from "lexical";
-import { GoalIcon, Info, PaperclipIcon, PlusIcon, Workflow } from "lucide-react";
+import { GoalIcon, Info, PaperclipIcon, PlusIcon, Workflow, Monitor } from "lucide-react";
 import { ControlHintTooltip } from "@/ControlHintTooltip.js";
 import { Button } from "@/components/ui/button.js";
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover.js";
@@ -41,6 +42,7 @@ export function ChatPromptActionMenu({
   workspacePath,
   workspaceIdentity,
   sessionId,
+  remoteSessionId,
   container,
   showPlugins,
   excludedSlashCommandNames,
@@ -58,6 +60,7 @@ export function ChatPromptActionMenu({
   workspacePath: string;
   workspaceIdentity?: string;
   sessionId: string | null;
+  remoteSessionId?: string;
   container: HTMLElement | null;
   showPlugins: boolean;
   excludedSlashCommandNames?: readonly string[];
@@ -67,6 +70,16 @@ export function ChatPromptActionMenu({
   const [quickCommands, setQuickCommands] = useState<QuickCommand[]>([]);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const selectionStateRef = useRef<EditorState | undefined>(undefined);
+  const appAttachment = useComputerApplicationAttachment({
+    workspacePath,
+    workspaceIdentity,
+    sessionId,
+    remoteSessionId,
+    disabled,
+    inputApiRef,
+    selectionStateRef,
+  });
+  const canAttachApp = appAttachment.available;
   const contentRef = useRef<HTMLDivElement | null>(null);
   const restoreEditorFocusRef = useRef(false);
   const anchorRef = useMemo(
@@ -117,9 +130,10 @@ export function ChatPromptActionMenu({
     })),
   );
   const mentionItems = [...plugins.items, ...contextGroups.flatMap((group) => group.items)];
-  const attachmentCount = attachmentAction ? 1 : 0;
+  const attachmentCount = (attachmentAction ? 1 : 0) + (canAttachApp ? 1 : 0);
   const options = [
     ...(attachmentAction ? [{ disabled: false }] : []),
+    ...(canAttachApp ? [{ disabled: false }] : []),
     ...quickCommands.map(() => ({ disabled: false })),
     ...mentionItems,
   ];
@@ -143,6 +157,23 @@ export function ChatPromptActionMenu({
                       data-testid={attachmentAction.menuItemTestId}
                     >
                       {attachmentAction.label}
+                    </span>
+                  </>
+                ),
+              },
+            ]
+          : []),
+        ...(canAttachApp
+          ? [
+              {
+                id: "attach-application",
+                label: intl.formatMessage({ id: "chat.apps.attach" }),
+                description: "",
+                content: (
+                  <>
+                    <Monitor className="size-4 shrink-0" />
+                    <span className="truncate text-ui-base font-medium">
+                      {intl.formatMessage({ id: "chat.apps.attach" })}
                     </span>
                   </>
                 ),
@@ -200,6 +231,10 @@ export function ChatPromptActionMenu({
       attachmentAction.onSelect();
       return;
     }
+    if (canAttachApp && index === (attachmentAction ? 1 : 0)) {
+      appAttachment.open();
+      return;
+    }
     const command = quickCommands[index - attachmentCount];
     const item = command
       ? buildSlashApplyMentionPayload({
@@ -243,6 +278,7 @@ export function ChatPromptActionMenu({
         setOpen(nextOpen);
       }}
     >
+      {appAttachment.picker}
       <ControlHintTooltip title={disabledReason ?? actionMenuTitle}>
         <PopoverTrigger asChild>
           <Button

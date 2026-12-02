@@ -214,6 +214,15 @@ export interface EditorInfo {
   iconDataUrl: string;
 }
 
+export interface ComputerApplicationContext {
+  name: string;
+  pid: number;
+  platform: string;
+  bundleId?: string;
+  executablePath?: string;
+  capturedAt: number;
+}
+
 export interface ApplicationIconInfo {
   iconDataUrl: string;
 }
@@ -643,6 +652,9 @@ export interface IPlatformService {
 
   /** 打开外部 URL（用于 OAuth 跳转浏览器） */
   openExternal(url: string): void;
+
+  /** 显式打开应用选择器时只读发现本机应用；不授予控制权限。 */
+  listComputerApplications?(): Promise<ComputerApplicationContext[]>;
 
   /** 按系统应用标识读取真实 App 图标；非 Desktop 平台可不实现。 */
   getApplicationIcon?(

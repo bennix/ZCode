@@ -64,6 +64,13 @@ export function decoratePromptMention(
   data?: MentionItemData,
 ) {
   pendingImages.delete(dom);
+  if (category === "applications") {
+    setMask(dom, [
+      ["rect", { x: "2", y: "3", width: "20", height: "14", rx: "2" }],
+      ["path", { d: "M8 21h8m-4-4v4" }],
+    ]);
+    return;
+  }
   if (category === "plugins") {
     const fallback = () => setMask(dom, PLUGIN_MENTION_ICON_NODE);
     const icon = resolvePluginIconSource(value, data?.icon);

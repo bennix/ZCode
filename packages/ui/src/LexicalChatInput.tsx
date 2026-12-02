@@ -54,6 +54,7 @@ import {
   $isPromptMentionNode,
   PromptMentionNode,
 } from "./mentions/nodes/PromptMentionNode.js";
+import { $restorePromptMentionNodes } from "@/mentions/restorePromptMentions.js";
 import { logger } from "./logger.js";
 import { recordInputLag } from "./lib/uiPerfArmsTelemetry.js";
 import { navigatePromptHistory } from "./lib/promptHistory.js";
@@ -194,9 +195,7 @@ function replaceEditorText(editor: LexicalEditor, text: string) {
       // Lexical getTextContent() 用 \n\n 分隔段落，对称处理防止换行翻倍
       for (const line of text.split("\n\n")) {
         const paragraph = $createParagraphNode();
-        if (line) {
-          paragraph.append($createTextNode(line));
-        }
+        paragraph.append(...$restorePromptMentionNodes(line));
         root.append(paragraph);
       }
 
@@ -206,9 +205,6 @@ function replaceEditorText(editor: LexicalEditor, text: string) {
   );
 }
 
-const INLINE_PLUGIN_MENTION_PATTERN =
-  /\[@((?:\\.|[^\]])+)\]\(plugin:\/\/([a-zA-Z0-9._-]+@[a-zA-Z0-9._-]+)\)/g;
-
 function replaceEditorTextWithPluginMentions(editor: LexicalEditor, text: string) {
   editor.update(
     () => {
@@ -216,28 +212,7 @@ function replaceEditorTextWithPluginMentions(editor: LexicalEditor, text: string
       root.clear();
       for (const line of text.split("\n\n")) {
         const paragraph = $createParagraphNode();
-        let cursor = 0;
-        for (const match of line.matchAll(INLINE_PLUGIN_MENTION_PATTERN)) {
-          const start = match.index ?? 0;
-          if (start > cursor) paragraph.append($createTextNode(line.slice(cursor, start)));
-          const markdown = match[0];
-          const label = match[1]?.replaceAll("\\]", "]").replaceAll("\\[", "[") ?? "";
-          const pluginId = match[2] ?? "";
-          paragraph.append(
-            $createPromptMentionNode({
-              id: `plugin:${pluginId}`,
-              category: "plugins",
-              label,
-              value: pluginId,
-              markdown,
-              data: { pluginId },
-            }),
-          );
-          cursor = start + markdown.length;
-        }
-        if (cursor < line.length || paragraph.getChildrenSize() === 0) {
-          paragraph.append($createTextNode(line.slice(cursor)));
-        }
+        paragraph.append(...$restorePromptMentionNodes(line, true));
         root.append(paragraph);
       }
       root.getLastChild()?.selectEnd();

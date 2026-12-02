@@ -53,3 +53,21 @@ export declare function readMacComputerUseDoctor(options: {
   arch?: string;
   signal?: AbortSignal;
 }): Promise<MacComputerUseDoctorResult>;
+
+export interface ComputerApplication {
+  name: string;
+  pid: number;
+  platform: string;
+  bundleId?: string;
+  executablePath?: string;
+  capturedAt: number;
+}
+export declare function listComputerApplications(options: {
+  pluginRoot: string;
+  signal?: AbortSignal;
+}): Promise<ComputerApplication[]>;
+export declare function resolveCuaDriverPath(
+  env: Record<string, string | undefined>,
+  platform: string,
+  arch: string,
+): string;

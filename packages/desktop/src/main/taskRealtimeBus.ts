@@ -4,22 +4,29 @@ import {
   type TaskOwnerCommandDelivery,
   type TaskOwnerCommandRequest,
   type TaskOwnerCommandResult,
-  type TaskRealtimeDeliveredEvent,
-  type TaskRealtimeEvent,
   type TaskRealtimeHostDeliveryKind,
   type TaskRunLeaseAcquireRequest,
   type TaskRunLeaseResult,
   type TaskRunLeaseTarget,
-  type TaskStreamMirrorBatchEvent,
-  type TaskStreamMirrorOp,
-  type TaskStreamMirrorPublishOp,
   type TaskStreamWatermark,
   formatZodError,
   HostMessageTypes,
   HostResponseTypes,
   hostResponseMessageSchema,
+  taskRealtimeDeliveredEventSchema,
+  taskRealtimeEventSchema,
+  taskStreamMirrorOpSchema,
+  taskStreamMirrorPublishOpSchema,
 } from "@zcode/shared";
 import { logger as defaultLogger } from "./logger.js";
+
+// Main 只校验并转发 transport envelope；不能把 passthrough schema 的 unknown 负载当成完整业务事件。
+// 使用校验器的真实输出类型，文本合并仍单独检查 kind/type/content，不改变 wire 兼容性。
+type TaskRealtimeEvent = typeof taskRealtimeEventSchema._output;
+type TaskRealtimeDeliveredEvent = typeof taskRealtimeDeliveredEventSchema._output;
+type TaskStreamMirrorOp = typeof taskStreamMirrorOpSchema._output;
+type TaskStreamMirrorPublishOp = typeof taskStreamMirrorPublishOpSchema._output;
+type TaskStreamMirrorBatchEvent = Extract<TaskRealtimeEvent, { type: "task_stream_mirror_batch" }>;
 
 const STREAM_MIRROR_FLUSH_INTERVAL_MS = 1000;
 const STREAM_MIRROR_MAX_REPLAY_BATCHES = 60;
@@ -591,7 +598,7 @@ export class TaskRealtimeBus {
     const coalesced: TaskStreamMirrorPublishOp[] = [];
     for (const op of ops) {
       const previous = coalesced[coalesced.length - 1];
-      if (this.canMergeTextChunk(previous, op)) {
+      if (op.kind === "stream_event" && "content" in op.event && typeof op.event.content === "string" && this.canMergeTextChunk(previous, op)) {
         coalesced[coalesced.length - 1] = {
           kind: "stream_event",
           event: {
@@ -622,6 +629,7 @@ export class TaskRealtimeBus {
       if (
         op.kind !== "stream_event" ||
         (op.event.type !== "agent_message_chunk" && op.event.type !== "agent_thought_chunk") ||
+        typeof op.event.content !== "string" ||
         op.event.content.length <= STREAM_MIRROR_TEXT_OP_MAX_CHARS
       ) {
         splitOps.push(op);

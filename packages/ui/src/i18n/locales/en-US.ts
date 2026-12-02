@@ -6372,6 +6372,17 @@ const enUS: Record<string, string> = {
   "chat.attachments.upload.remoteMaterializationRequired":
     "This remote attachment could not be staged, so its local path was not sent.",
   "chat.attachments.upload.retry": "Retry upload",
+  "chat.apps.attach": "Attach application",
+  "chat.apps.description":
+    "Choose a running app as the computer-control target. AI observes its live interface when executing; Computer Use and system permissions are still required.",
+  "chat.apps.search": "Search applications",
+  "chat.apps.loading": "Finding running applications…",
+  "chat.apps.error":
+    "Could not read applications. Check Computer Use installation and system permissions, then retry.",
+  "chat.apps.retry": "Retry",
+  "chat.apps.empty": "No running applications found",
+  "chat.apps.attachName": "Attach {name}",
+  "chat.apps.computerUse": "Computer Use",
   "chat.composer.actionMenu": "Add context",
   "chat.composer.insertMentionShortcut": "Use @ to add context",
   "chat.composer.insertSessionShortcut": "Insert # session",

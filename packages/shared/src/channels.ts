@@ -420,6 +420,7 @@ export const PlatformChannels = {
   CodeWorkbenchContext: "zcode:code-workbench-context",
   CodeWorkbenchContextAck: "zcode:code-workbench-context-ack",
   /** Renderer → Main：按 bundle id 获取系统应用图标 */
+  ListComputerApplications: "zcode:list-computer-applications",
   GetApplicationIcon: "zcode:get-application-icon",
   /** Renderer → Main：用指定编辑器打开路径 */
   OpenInEditor: "zcode:open-in-editor",
@@ -1159,6 +1160,10 @@ export interface PlatformChannelMap {
   [PlatformChannels.GetInstalledEditors]: {
     request: void;
     response: EditorInfo[];
+  };
+  [PlatformChannels.ListComputerApplications]: {
+    request: void;
+    response: import("./platform.js").ComputerApplicationContext[];
   };
   [PlatformChannels.GetApplicationIcon]: {
     request: string | import("./platform.js").ApplicationIconRequest;

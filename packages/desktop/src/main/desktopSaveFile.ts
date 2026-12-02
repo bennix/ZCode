@@ -1,6 +1,7 @@
 import { saveOfficeVisualDeck, validOfficeSlideImages } from "./desktopOfficeExport.js";
 import { copyFile, mkdtemp, open, rm, writeFile } from "node:fs/promises";
 import { lookup } from "node:dns/promises";
+import type { LookupAddress } from "node:dns";
 import { BlockList } from "node:net";
 import type { LookupFunction } from "node:net";
 import { tmpdir } from "node:os";
@@ -60,12 +61,12 @@ function parseRemoteImageUrl(value: unknown): URL | null {
   }
 }
 
-async function resolvePublicRemoteUrl(url: URL): Promise<Awaited<ReturnType<typeof lookup>>> {
+async function resolvePublicRemoteUrl(url: URL): Promise<LookupAddress[]> {
   const hostname = url.hostname.replace(/^\[|\]$/g, "").toLowerCase();
   if (hostname === "localhost" || hostname.endsWith(".localhost")) {
     throw new SaveFileError("remote_address_not_allowed");
   }
-  let addresses: Awaited<ReturnType<typeof lookup>>;
+  let addresses: LookupAddress[];
   try {
     addresses = await lookup(hostname, { all: true, verbatim: true });
   } catch {
@@ -190,7 +191,8 @@ export function registerDesktopSaveFileIpcHandler(logger: { warn: (...args: unkn
       }
       const suggestedName = basename(payload.suggestedName.trim()).slice(0, 120);
       const sourceUrl = parseRemoteImageUrl(payload.sourceUrl);
-      const hasData = payload.data instanceof ArrayBuffer;
+      const data = payload.data;
+      const hasData = data instanceof ArrayBuffer;
       const images = "officeSlideImages" in payload ? payload.officeSlideImages : undefined;
       if (
         images !== undefined &&
@@ -201,10 +203,10 @@ export function registerDesktopSaveFileIpcHandler(logger: { warn: (...args: unkn
       if (!suggestedName || (sourceUrl === null && !hasData && !images)) {
         return { success: false, error: "invalid_file_payload" };
       }
-      if (hasData && payload.data.byteLength === 0) {
+      if (hasData && data.byteLength === 0) {
         return { success: false, error: "invalid_file_payload" };
       }
-      if (hasData && payload.data.byteLength > MAX_SAVE_FILE_BYTES) {
+      if (hasData && data.byteLength > MAX_SAVE_FILE_BYTES) {
         return { success: false, error: "file_too_large" };
       }
 
@@ -223,7 +225,7 @@ export function registerDesktopSaveFileIpcHandler(logger: { warn: (...args: unkn
         } else if (sourceUrl) {
           await downloadRemoteFile(sourceUrl, result.filePath);
         } else if (hasData) {
-          await writeFile(result.filePath, new Uint8Array(payload.data));
+          await writeFile(result.filePath, new Uint8Array(data));
         }
         return { success: true, path: result.filePath };
       } catch (error) {

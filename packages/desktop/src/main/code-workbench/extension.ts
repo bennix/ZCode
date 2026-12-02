@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { parseExtensionReference } from "./extensionImport";
+import { parseExtensionReference } from "./extensionImport.js";
 
 // 扩展只传递选区，不持有模型密钥，不创建另一套 AI 会话。
 export async function writeWorkbenchExtension(extensions: string) {

@@ -80,6 +80,8 @@ interface ReadAppBoundKeyOptions {
   isPackaged?: boolean;
   logger: BrowserDataLogger;
   processArch?: string;
+  expectedAppVersion?: string;
+  expectedBuildCommit?: string;
   resourcesPath?: string;
   runHelper?: (
     executablePath: string,

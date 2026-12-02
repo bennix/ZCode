@@ -6096,6 +6096,16 @@ const zhCN: Record<string, string> = {
   "chat.attachments.upload.remoteMaterializationRequired":
     "远端附件未完成物化，已阻止发送本地路径。",
   "chat.attachments.upload.retry": "重试上传",
+  "chat.apps.attach": "附加应用",
+  "chat.apps.description":
+    "选择正在运行的应用作为电脑控制的目标。AI 执行时读取实时界面；仍需开启电脑控制并授予系统权限。",
+  "chat.apps.search": "搜索应用名称",
+  "chat.apps.loading": "正在查找运行中的应用…",
+  "chat.apps.error": "无法读取应用列表。请检查电脑控制组件和系统权限后重试。",
+  "chat.apps.retry": "重试",
+  "chat.apps.empty": "没有找到运行中的应用",
+  "chat.apps.attachName": "附加 {name}",
+  "chat.apps.computerUse": "电脑控制",
   "chat.composer.actionMenu": "添加上下文",
   "chat.composer.insertMentionShortcut": "使用 @ 添加上下文",
   "chat.composer.insertSessionShortcut": "插入 # 会话",

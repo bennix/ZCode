@@ -41,6 +41,7 @@ function runAfterFrame(callback: () => void) {
 export function ChatPromptEditor({
   workspacePath,
   workspaceIdentity,
+  remoteSessionId,
   taskId,
   skillCatalogSessionId,
   initialValue,
@@ -91,6 +92,7 @@ export function ChatPromptEditor({
 }: {
   workspacePath: string;
   workspaceIdentity?: string;
+  remoteSessionId?: string;
   taskId: string | null;
   /** 仅供 Composer Skill catalog；可为草稿的 prewarm Session。 */
   skillCatalogSessionId?: string | null;
@@ -405,6 +407,7 @@ export function ChatPromptEditor({
             >
               {hasActionMenu ? (
                 <ChatPromptActionMenu
+                  remoteSessionId={remoteSessionId}
                   actionMenuTitle={actionMenuTitle}
                   excludedSlashCommandNames={excludedSlashCommandNames}
                   attachmentAction={attachmentAction}
