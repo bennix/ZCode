@@ -3,7 +3,7 @@ import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import test from "node:test";
-import { createComputerUseRuntime } from "../index.js";
+import { createComputerUseRuntime } from "./fixtures/legacy-runtime.mjs";
 
 test("MCP observations bind target, screenshot provenance and a bounded lifetime", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "zcode-cua-observation-"));

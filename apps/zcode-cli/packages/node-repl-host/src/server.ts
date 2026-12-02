@@ -370,7 +370,7 @@ export function captureComputerUseRuntimeFromEnvironment(
   const socketPath = env.ZCODE_CUA_PERMISSION_BROKER_SOCKET?.trim();
   // 修复原因：原生执行器由插件根目录提供时，旧门禁只认占位 Helper socket，
   // 导致已启用的插件永远没有 node_repl CUA bridge。插件 root 才是该能力的注册事实。
-  if (!env.ZCODE_CUA_PLUGIN_ROOT?.trim() || process.platform !== "darwin") return undefined;
+  if (!env.ZCODE_CUA_PLUGIN_ROOT?.trim() || !["darwin", "win32", "linux"].includes(process.platform)) return undefined;
   return createComputerUseRuntime({
     brokerSocketPath: socketPath,
     refreshMarkerPath: env.ZCODE_CUA_PERMISSION_BROKER_REFRESH_MARKER?.trim(),

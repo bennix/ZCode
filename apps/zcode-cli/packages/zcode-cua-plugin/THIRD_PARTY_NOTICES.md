@@ -1,7 +1,5 @@
 # Third-party notices
 
-The macOS native executor includes source code from [maka-agent/maka-cu](https://github.com/maka-agent/maka-cu), commit `1b6c95cef032c15ada8c60dc1bdeb21a316ff353`, licensed under the MIT License. Its copyright notice and full license are included in `LICENSE.maka-cu`.
+Production Computer Use uses [trycua/cua](https://github.com/trycua/cua), Cua Driver release `cua-driver-rs-v0.71.1`, MIT, Copyright (c) 2025 Cua AI, Inc. The full license is `LICENSE.cua-driver`. All release archives are pinned by SHA-256 in `scripts/build-native.mjs`. The standalone app, Spaces, perception models and SDK libraries are not bundled.
 
-The Windows native executor is `open-computer-use` version `0.3.6` from [iFurySt/open-codex-computer-use](https://github.com/iFurySt/open-codex-computer-use), licensed under the MIT License. The npm archive is pinned by SHA-512; its full license is included in `LICENSE.open-computer-use`.
-
-The Linux native executor is `computer-use-linux` version `0.7.8` from [agent-sh/computer-use-linux](https://github.com/agent-sh/computer-use-linux), licensed under the MIT License. Each release binary is pinned by SHA-256; its full license is included in `LICENSE.computer-use-linux`.
+Historical regression fixtures refer to maka-cu, open-computer-use and computer-use-linux. Their retained source notices/licenses do not imply those executors are shipped or selected in this version.

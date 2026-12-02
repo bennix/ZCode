@@ -37,7 +37,14 @@ export function registerCuaPermissionIpcHandlers(_options: {
     try {
       const pluginRoot = resolveBundledMacCuaPluginRoot();
       return pluginRoot
-        ? await launchNativeMacCuaOnboarding({ pluginRoot, signal: controller.signal })
+        ? await launchNativeMacCuaOnboarding({
+            pluginRoot,
+            signal: controller.signal,
+            initialPermission:
+              payload?.initialPermission === "screenRecording"
+                ? "screenRecording"
+                : "accessibility",
+          })
         : { success: false, error: "ZenCode Computer Use executor is not installed." };
     } finally {
       event.sender.removeListener("destroyed", onDestroyed);

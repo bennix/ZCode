@@ -1,36 +1,40 @@
-import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { promisify } from "node:util";
-import { resolveMacComputerUseExecutablePath } from "@zcode/zcode-cua";
 import type { CuaAccessibilitySettingsResult } from "@zcode/shared";
 
-const execFileAsync = promisify(execFile);
-
-export async function launchNativeMacCuaOnboarding(options: {
-  pluginRoot: string;
-  arch?: string;
-  signal?: AbortSignal;
-}): Promise<CuaAccessibilitySettingsResult> {
-  const binary = resolveMacComputerUseExecutablePath(options.pluginRoot, options.arch);
+export async function launchNativeMacCuaOnboarding(
+  options: {
+    pluginRoot: string;
+    arch?: string;
+    initialPermission?: "accessibility" | "screenRecording";
+    signal?: AbortSignal;
+  },
+  loadElectron = () => import("electron"),
+): Promise<CuaAccessibilitySettingsResult> {
   try {
-    // 原生执行器无参数时打开自身的权限引导。直接子进程保持 macOS TCC responsibility chain。
-    await execFileAsync(binary, [], {
-      signal: options.signal,
-      maxBuffer: 64 * 1024,
-      windowsHide: false,
-    });
+    if (options.signal?.aborted) return { success: false, canceled: true };
+    const { systemPreferences, shell } = await loadElectron();
+    if (options.signal?.aborted) return { success: false, canceled: true };
+    // Cua embedded 模式的 TCC 所有者是 ZenCode；必须由宿主请求，不能启动独立 Driver.app。
+    const accessibility = systemPreferences.isTrustedAccessibilityClient(
+      options.initialPermission !== "screenRecording",
+    );
+    const pane =
+      options.initialPermission === "screenRecording" ||
+      (options.initialPermission === undefined && accessibility)
+        ? "Privacy_ScreenCapture"
+        : "Privacy_Accessibility";
+    await shell.openExternal(`x-apple.systempreferences:com.apple.preference.security?${pane}`);
     return {
       success: true,
       sessionId: randomUUID(),
-      returnedFromSettings: true,
-      // 当前官方插件按会话运行执行器；旧常驻 Helper 的重启接口不能应用于它。
+      returnedFromSettings: false,
       restartHelperAfterReturn: false,
     };
   } catch (error) {
     if (options.signal?.aborted) return { success: false, canceled: true };
     return {
       success: false,
-      error: `ZenCode Computer Use permission guide failed: ${error instanceof Error ? error.message : String(error)}`,
+      error: `ZenCode permission settings failed: ${error instanceof Error ? error.message : String(error)}`,
     };
   }
 }

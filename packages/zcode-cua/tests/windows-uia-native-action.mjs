@@ -1,3 +1,4 @@
+import { fixtureWindow, fixtureElement } from "./driver-fixture-helpers.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -15,7 +16,6 @@ const temporary = await mkdtemp(join(tmpdir(), "zencode-windows-uia-"));
 const scriptPath = join(temporary, "smoke.ps1");
 const readyPath = join(temporary, "ready");
 const clickedPath = join(temporary, "clicked");
-const title = "ZenCode Native UIA Smoke";
 const context = { workspaceKey: "native-windows-smoke", sessionId: "dialog", runtimeScope: "main" };
 const script = String.raw`
 Add-Type -AssemblyName PresentationFramework
@@ -93,59 +93,17 @@ async function call(name, args = {}, snapshotId) {
   return response;
 }
 
-function snapshotIdFrom(response) {
-  for (const item of response.content ?? []) {
-    if (item.type !== "text") continue;
-    try {
-      const parsed = JSON.parse(item.text);
-      if (typeof parsed?.zcodeSnapshotId === "string") return parsed.zcodeSnapshotId;
-    } catch {
-      // Native UIA tree is plain text; the ZenCode snapshot is a separate JSON block.
-    }
-  }
-  return undefined;
-}
-
 try {
   await waitForFile(readyPath, "WPF fixture");
-  const apps = await call("list_apps");
-  assert.match(apps.content?.[0]?.text ?? "", /ZenCode Native UIA Smoke/u);
-
-  let inputIndex;
-  let observed;
-  for (let attempt = 0; attempt < 30; attempt++) {
-    observed = await call("get_app_state", { app: title });
-    const tree = observed.content?.[0]?.text ?? "";
-    const inputLine = tree.split("\n").find((line) => line.includes("ZenCodeInput"));
-    inputIndex = inputLine?.match(/^\s*(\d+)\s+/u)?.[1];
-    if (inputIndex) break;
-    await delay(100);
-  }
-  // 根因待 CI 树诊断确认：列出窗口成功但文本框缺失；输出有界树以区分目标窗口与 UIA 子节点问题。
-  assert.ok(
-    inputIndex,
-    `WPF text box was not visible in the Windows UIA tree. apps=${(apps.content?.[0]?.text ?? "").slice(0, 1200)} tree=${(observed?.content?.[0]?.text ?? "").slice(0, 5000)}`,
-  );
-  const snapshotId = snapshotIdFrom(observed);
-  assert.ok(snapshotId, "UIA observation must issue a ZenCode snapshot ID");
-  await call(
-    "set_value",
-    { app: title, element_index: inputIndex, value: "ZenCodeInputOK" },
-    snapshotId,
-  );
-  const afterInput = await call("get_app_state", { app: title });
-  const buttonLine = (afterInput.content?.[0]?.text ?? "")
-    .split("\n")
-    .find((line) => line.includes("ZenCodeConfirm"));
-  const buttonIndex = buttonLine?.match(/^\s*(\d+)\s+/u)?.[1];
-  assert.ok(buttonIndex, "WPF button was not visible after text input");
-  const clickSnapshotId = snapshotIdFrom(afterInput);
-  assert.ok(clickSnapshotId, "second observation must issue a new ZenCode snapshot ID");
-  await call(
-    "click",
-    { app: title, element_index: buttonIndex, click_method: "accessibility" },
-    clickSnapshotId,
-  );
+  const target = await fixtureWindow(call, windowProcess.pid);
+  const observed = await call("get_window_state", { ...target, tree_format: "elements" });
+  await call("set_value", {
+    ...target,
+    element_token: fixtureElement(observed, "ZenCodeInput"),
+    value: "ZenCodeInputOK",
+  });
+  const afterInput = await call("get_window_state", { ...target, tree_format: "elements" });
+  await call("click", { ...target, element_token: fixtureElement(afterInput, "ZenCodeConfirm") });
   await waitForFile(clickedPath, "UIA button click");
   assert.equal(await readFile(clickedPath, "utf8"), "ZenCodeInputOK");
   console.log("[computer-use] Windows UIA observation, native text input, and button click passed");

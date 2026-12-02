@@ -7,7 +7,7 @@ afterPack 复制运行时 → 扫描三个资源目录 → 逐个签 Mach-O → 
 → codesign deep/strict → Apple notarization → staple DMG → stapler/spctl 验证 → 发布
 ```
 
-验收：扫描包含无扩展名 `OpenComputerUse`、bfs/rg/ugrep、工作台 Node 和 `.node`，排除伪装成可执行文件的 PNG；最终 `codesign --verify --deep --strict` 通过。公证若报告任何 `Invalid` 原生文件，则视为整包失败，修复后必须重新构建、重新提交，不复用被拒 DMG。发布目录和 GitHub 仅保留最新的已公证 DMG；未签名或已拒包不能作为下载入口。
+验收：扫描包含无扩展名 `cua-driver`、bfs/rg/ugrep、工作台 Node 和 `.node`，排除伪装成可执行文件的 PNG；最终 `codesign --verify --deep --strict` 通过。公证若报告任何 `Invalid` 原生文件，则视为整包失败，修复后必须重新构建、重新提交，不复用被拒 DMG。发布目录和 GitHub 仅保留最新的已公证 DMG；未签名或已拒包不能作为下载入口。
 
 下一版品牌修正发布时，源码 tag、根包版本、Windows/Linux 构建及安装验收工作流、安装包文件名必须一致。Windows/Linux CI 候选包可先上传到同一源码提交指向的 Draft Release，以便从真实安装资产运行安装后验收；只有构建 run 的 `head_sha`、Release 的 target commit 与预期源码相同，且 Release 仍为 draft，才允许这个暂存步骤。先完成跨平台构建与安装验收，再晋升公开资产；Mac DMG 公证及装订验证通过后才替换本地留存的上一版 DMG。发布失败时保留最后一份已公证 DMG，并且不把失败候选设为 Latest。
 
@@ -236,3 +236,7 @@ Mac 正式 DMG 匿名下载摘要及装订校验通过，latest-mac.yml 与本�
 ### 3.14.45 发布验收
 
 源码 `1aa46c0a3c5a44cbf1694bc9ad89700a114452ed`。Windows/Linux 双架构构建、候选安装和正式下载安装复验全部通过。Mac DMG/ZIP 公证 Accepted；装订、挂载 App 严格签名、Gatekeeper 与两项打包界面测试通过。正式 DMG 匿名下载摘要和更新清单一致。40 个资产已核对，Release 为 Latest。本地仅保留 release-artifacts/ZenCode-3.14.45-mac-arm64.dmg，旧版及重复 DMG 已删除。详见 desktop-release-audit-2026-11-22.json。
+
+## 3.14.46 候选
+
+电脑控制迁移至 Cua Driver 0.71.1，微信 `/computer` 复用绑定用户、工作区插件与任务通道。Mac arm64、Windows x64/arm64、Linux DEB/RPM x64/arm64 必须来自同一候选 SHA。发布前保留 3.14.45 已公证 DMG；新 DMG 签名、公证和装订通过且发布完成后才清理旧本地 DMG。官网同步中英文说明与下载链接，不将模拟微信通道测试宣称为真实手机验收。

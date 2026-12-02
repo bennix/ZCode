@@ -75,15 +75,13 @@ export const OFFICIAL_BROWSER_USE_REQUIRED_SEED_PATHS = [
 const OFFICIAL_CUA_REQUIRED_SEED_PATHS = [
   ".zcode-plugin/plugin.json",
   "README.md",
-  "LICENSE.maka-cu",
-  ...(process.platform === "win32" ? ["LICENSE.open-computer-use"] : []),
-  ...(process.platform === "linux" ? ["LICENSE.computer-use-linux"] : []),
+  "LICENSE.cua-driver",
   "docs/computer-use.md",
   "scripts/computer-use-client.mjs",
   "skills/computer-use/SKILL.md",
-  ...(process.platform === "darwin" ? [`bin/macos-${process.arch}/OpenComputerUse`] : []),
-  ...(process.platform === "win32" ? [`bin/windows-${process.arch}/open-computer-use.exe`] : []),
-  ...(process.platform === "linux" ? [`bin/linux-${process.arch}/computer-use-linux`, `bin/linux-${process.arch}/computer-use-linux-cosmic`] : []),
+  ...(process.platform === "darwin" ? [`bin/macos-${process.arch}/cua-driver`] : []),
+  ...(process.platform === "win32" ? [`bin/windows-${process.arch}/cua-driver.exe`] : []),
+  ...(process.platform === "linux" ? [`bin/linux-${process.arch}/cua-driver`] : []),
 ] as const;
 
 // zcode-guide 原本没有 requiredSeedPaths，seed 丢文件时会静默装出一个
@@ -349,8 +347,7 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
   },
   {
     // 产品决策：电脑控制回退为默认关闭，需用户在设置页显式开启。
-    // 因此这里不声明 defaultEnabled——computer-use 携带 MCP server 与系统 Helper 依赖，
-    // 默认开启意味着每个新用户首启即注入整套工具集并拉起 Helper。
+    // Cua Driver 只在用户启用后按需启动，保留现有启用事实与 Node REPL 入口。
     // 「defaultEnabled 仅限内容型插件」的旧约定随之恢复完整。
     // 判定式是 enabledPlugins[id] ?? defaultEnabled：曾在设置页手动开过的用户已落盘
     // 显式 true，不受本次默认值变更影响。改回默认开启时，需同步
@@ -359,7 +356,7 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
     name: "computer-use",
     hostMcpServerNames: ["node_repl"],
     // 用户露出名统一为「Computer Use / 电脑控制」。包名与 producer 仓库仍保持 zcode-cua，
-    // 以兼容原生 Helper identity；EN 描述基线走 manifest
+    // 以兼容既有插件 ID；EN 描述基线走 manifest
     // description，这里只放 zh-CN 覆盖；resolveLocalizedText 在 en-US 时回退到 manifest。
     listing: {
       author: ZAI_AUTHOR,
@@ -381,9 +378,8 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
     ],
     requiredSeedPaths: OFFICIAL_CUA_REQUIRED_SEED_PATHS,
     runtimeTopLevelPaths: ["bin"],
-    // 这里的 version 追踪上游 zcode-cua runtime 版本，使插件 UI 展示、缓存路径、
-    // marketplace 条目都对齐；具体版本由原子 producer bump 工作流维护。
-    version: "0.7.1",
+    // 迁移必须同步提升种子版本，避免已安装用户继续读取旧执行器技能。
+    version: "0.8.0",
   },
 ];
 

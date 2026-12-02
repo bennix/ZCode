@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createComputerUseRuntime } from "../index.js";
+import { createComputerUseRuntime } from "./fixtures/legacy-runtime.mjs";
 
 test(
   "native runtime owns session ids and forwards only supported methods",

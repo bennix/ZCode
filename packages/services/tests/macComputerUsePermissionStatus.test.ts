@@ -24,3 +24,12 @@ test("native permission denial is visible without claiming executor readiness", 
   assert.equal(status.screenRecording, "granted");
   assert.equal(status.accessibilityProbeOk, false);
 });
+
+test("Driver preflight does not pretend to have verified capture or lock state", () => {
+  const status = mapMacComputerUseDoctorStatus({
+    permissions: { accessibility: true, screenRecording: true },
+  });
+  assert.equal(status.grantOwner, "ZenCode");
+  assert.equal(status.screenCaptureProbeOk, undefined);
+  assert.equal(status.screenLocked, undefined);
+});

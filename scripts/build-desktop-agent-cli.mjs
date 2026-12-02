@@ -50,7 +50,10 @@ const cliWorkspaceBuilds = [
 // 连接 MCP 才报错，造成“Helper ready 但 CUA 工具不存在”的半启动状态。所有普通 Dev 必需的
 // 独立 MCP runtime 必须集中登记，并在构建后验证真实入口文件，再允许 Agent bundle 启动。
 const requiredDevPluginRuntimeBuilds = [
-  { packageName: "@zcode/chrome-devtools-plugin", artifactPath: "chrome-devtools-plugin/dist/mcp/server.js" },
+  {
+    packageName: "@zcode/chrome-devtools-plugin",
+    artifactPath: "chrome-devtools-plugin/dist/mcp/server.js",
+  },
   {
     // node_repl 宿主：Browser Use 与 Computer Use 共用，产物归属独立包。
     packageName: "@zcode/node-repl-host",
@@ -65,10 +68,10 @@ const requiredDevPluginRuntimeBuilds = [
     packageName: "@zcode/zcode-cua-plugin",
     artifactPath:
       process.platform === "darwin"
-        ? `zcode-cua-plugin/bin/macos-${process.arch}/OpenComputerUse`
+        ? `zcode-cua-plugin/bin/macos-${process.arch}/cua-driver`
         : process.platform === "win32"
-          ? `zcode-cua-plugin/bin/windows-${process.arch}/open-computer-use.exe`
-          : `zcode-cua-plugin/bin/linux-${process.arch}/computer-use-linux`,
+          ? `zcode-cua-plugin/bin/windows-${process.arch}/cua-driver.exe`
+          : `zcode-cua-plugin/bin/linux-${process.arch}/cua-driver`,
   },
 ];
 const defaultBuildFilters = [

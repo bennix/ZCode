@@ -40,7 +40,7 @@ export declare function createComputerUseRuntime(
 
 export interface MacComputerUseDoctorResult {
   permissions: { accessibility: boolean; screenRecording: boolean };
-  screenLocked: boolean;
+  screenLocked?: boolean;
 }
 
 export declare function resolveMacComputerUseExecutablePath(

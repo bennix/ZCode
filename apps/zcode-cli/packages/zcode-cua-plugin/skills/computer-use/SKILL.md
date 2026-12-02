@@ -1,29 +1,28 @@
 ---
 name: computer-use
-description: Control macOS, Windows, and Linux desktop applications through ZenCode's native Computer Use executor, when the user enables the installed Computer Use plugin. Main agent only.
+description: Control macOS, Windows and Linux desktop apps using ZenCode's embedded Cua Driver. Main agent only; requires the user's enabled Computer Use entry.
 ---
 
-# Computer Use
+# Computer Use — Cua Driver
 
-Use `mcp__node_repl__js` for the user's desktop application task. Every call starts fresh, so import the client in every call:
+Every Node REPL call imports the client (each call starts fresh):
 
 ```js
 const { join } = await import("node:path");
 const { pathToFileURL } = await import("node:url");
 const root = process.env.ZCODE_CUA_PLUGIN_ROOT;
 if (!root) throw new Error("Computer Use plugin is not enabled");
-const { setupComputerUseRuntime } = await import(
-  pathToFileURL(join(root, "scripts", "computer-use-client.mjs")).href
-);
+const { setupComputerUseRuntime } = await import(pathToFileURL(join(root, "scripts", "computer-use-client.mjs")).href);
 const computerUse = setupComputerUseRuntime({ globals: globalThis });
 ```
 
-On macOS, first call `await computerUse.permissions()` and `await computerUse.listApps()`. Choose an application by its exact `appId`, then call `await computerUse.observe({kind:"app",app:appId})`. For an application that is not running, use `computerUse.launch(appName)` and use the returned `appId`. Read the returned `snapshot.snapshotId` and an element's `token` and `digest` before calling `click({snapshotId,elementToken:token,digest})` or `setValue`. For keyboard input use the observation's `focusedElementToken` and the matching element digest with `key` or `type`.
+1. Discover only needed schemas: `await computerUse.platformTools(["check_permissions", "list_apps", "list_windows", "get_window_state"])`.
+2. On macOS, check permissions with `await computerUse.permissions()`; missing grants require the user to open ZenCode settings. On Windows/Linux, follow advertised schemas and report platform readiness errors. Never bypass a denial.
+3. Find the exact app/window. Observe with `platformCall("get_window_state", {pid, window_id, query: "Save", max_elements: 100})`. Widen only if necessary. Use returned tokens, never invented indexes.
+4. Read action schemas by name. Prefer `run_steps` for known actions, with `steps:[{tool:"click",args:{element_token:token}}]` and `observe:{}`. ZenCode supports only this explicit step format. Do not pass `session`; ZenCode owns it.
+5. Repeat reads use `since:"latest"`. Preserve fresh target and capture evidence for pixel actions. Verify the actual requested outcome before declaring completion.
+6. `await computerUse.stop()` releases only this task's session.
 
-On Windows or Linux, first call `await computerUse.platformTools()` to read the native tool schemas. On Linux, call `await computerUse.platformCall("doctor", {})` and explain any blockers. Use `platformCall("list_apps", {})`, then `platformCall("get_app_state", {app: appName})` on Windows or `platformCall("get_app_state", {app_name_or_bundle_identifier: appName})` on Linux. Read `zcodeSnapshotId` from the last text content block. Pass it as the third argument to one mutating call, for example `await computerUse.platformCall("click", {app: appName, element_index: "1"}, snapshotId)`. Follow the schemas returned for that platform and reobserve after every action.
+`platformCall` emits all structured content and screenshots. Do not parse the first text block as JSON: Driver text is human-readable. Use `nodeRepl.write` only for brief status.
 
-Use `nodeRepl.write` only for a short status; the client emits the structured result itself. A stale or spent snapshot requires a new observation. Never repeat an action whose result is `outcome_unknown`.
-
-For macOS screenshots use `computerUse.screenshot()`; on Windows and Linux use the image content of `get_app_state` or a listed `screenshot` tool. Use `computerUse.stop()` to release the native session. Do not use shell or AppleScript to bypass the user's plugin choice.
-
-Windows/Linux observations expire after 120 seconds and permit one action. Reobserve after each action or expiration. Coordinate click/scroll/drag requires an actual image in the observation; AX-only element actions remain available without an image. Explicit action targets must match the observed target fields. Windows inherits an omitted `app`; Linux actions use their own returned schemas and do not accept the observation-only `app_name_or_bundle_identifier`. Observe the intended window before changing targets.
+Unknown, interrupted, partial, stale-token, or unverifiable outcomes require a new observation, never blind retries. A batch stops at the first failing step. Keep one controller for a shared desktop; sessions do not isolate the user's focus. Shell/configuration/history tools and arbitrary scripts are deliberately unavailable. Browser automation remains in the separate Browser Use entry. Do not use shell, AppleScript, or a standalone Driver daemon to bypass ZenCode's enabled-plugin boundary.

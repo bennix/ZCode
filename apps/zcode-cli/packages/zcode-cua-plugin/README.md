@@ -1,3 +1,7 @@
-# Computer Use
+# ZenCode Computer Use
 
-ZenCode 随应用安装此官方插件，初始保持关闭。用户手动启用后，macOS、Windows 和 Linux 的原生执行器可通过 `node_repl` 控制桌面应用。Linux 需要已登录的图形会话与 glibc 2.39 或更新版本；具体就绪状态由 `doctor` 报告。原生接入规则见 `packages/zcode-cua/specs/`。
+The enabled Computer Use entry runs trycua/cua Driver 0.71.1 locally on macOS, Windows and Linux. It reuses ZenCode's Agent and Node REPL broker. No separate model or cloud account is required.
+
+Use `platformTools(names)` to discover a bounded desktop-only tool catalog, then `platformCall(name, arguments)`. The bundled skill describes exact-window observations, snapshot tokens, diff reads and validated batches. Sessions, cancellation and process cleanup belong to ZenCode.
+
+macOS grants belong to ZenCode; open Settings to grant Accessibility and Screen Recording and relaunch after changing grants. Windows/Linux require a supported active graphical session. Production builds use a SHA-256-pinned executable outside ASAR, not a globally installed daemon.

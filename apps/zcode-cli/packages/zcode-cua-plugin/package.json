@@ -1,8 +1,8 @@
 {
   "name": "@zcode/zcode-cua-plugin",
-  "version": "0.7.1",
+  "version": "0.8.0",
   "private": true,
-  "description": "ZenCode Computer Use plugin with native desktop executors",
+  "description": "Control macOS, Windows and Linux desktop applications through embedded Cua Driver.",
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {

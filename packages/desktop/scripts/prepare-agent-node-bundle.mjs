@@ -98,7 +98,11 @@ const officialPluginPackages = [
     packageName: "@zcode/chrome-devtools-plugin",
     relativePath: "apps/zcode-cli/packages/chrome-devtools-plugin",
     requiresRuntime: true,
-    requiredRuntimePaths: ["dist/mcp/server.js", "dist/vendor/out/Default/gen/src/bin/chrome-devtools-mcp.js", "dist/vendor/out/Default/gen/src/bin/chrome-devtools.js"],
+    requiredRuntimePaths: [
+      "dist/mcp/server.js",
+      "dist/vendor/out/Default/gen/src/bin/chrome-devtools-mcp.js",
+      "dist/vendor/out/Default/gen/src/bin/chrome-devtools.js",
+    ],
     runtimeBuildScript: "scripts/build.mjs",
     stagedPath: "packages/chrome-devtools-plugin",
   },
@@ -131,20 +135,18 @@ const officialPluginPackages = [
     requiresRuntime: ["darwin", "win32", "linux"].includes(platform),
     requiredRuntimePaths:
       platform === "darwin"
-        ? [`bin/macos-${arch}/OpenComputerUse`]
+        ? [`bin/macos-${arch}/cua-driver`]
         : platform === "win32"
-          ? [`bin/windows-${arch}/open-computer-use.exe`]
+          ? [`bin/windows-${arch}/cua-driver.exe`]
           : platform === "linux"
-            ? [
-                `bin/linux-${arch}/computer-use-linux`,
-                `bin/linux-${arch}/computer-use-linux-cosmic`,
-              ]
+            ? [`bin/linux-${arch}/cua-driver`]
             : [],
     runtimeBuildScript: "scripts/build-native.mjs",
     requiredSeedPaths: [
       ".zcode-plugin/plugin.json",
       "README.md",
       // CUA 没有专业插件的独立许可/适配文件，不能将通用复制项当作其必需资产。
+      "LICENSE.cua-driver",
       "docs/computer-use.md",
       "scripts/computer-use-client.mjs",
       "skills/computer-use/SKILL.md",
@@ -187,9 +189,7 @@ const includedOfficialPluginTopLevelPaths = new Set([
   "README.md",
   "LICENSE",
   "ZENCode-NOTICE.md",
-  "LICENSE.maka-cu",
-  "LICENSE.open-computer-use",
-  "LICENSE.computer-use-linux",
+  "LICENSE.cua-driver",
   "THIRD_PARTY_NOTICES.md",
   "bin",
   // Electron 生产资源复制有独立白名单，遗漏 agents 会让首启 filesystem seed 永久缺少子代理。
@@ -322,8 +322,11 @@ function stageOfficialPlugins() {
           return (
             parts[0] !== "bin" ||
             parts.length < 2 ||
-            parts[1] ===
-              `${platform === "darwin" ? "macos" : platform === "win32" ? "windows" : "linux"}-${arch}`
+            (parts[1] ===
+              `${platform === "darwin" ? "macos" : platform === "win32" ? "windows" : "linux"}-${arch}` &&
+              (parts.length === 2 ||
+                (parts.length === 3 &&
+                  parts[2] === (platform === "win32" ? "cua-driver.exe" : "cua-driver"))))
           );
         },
       });

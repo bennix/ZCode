@@ -1,8 +1,7 @@
-# @zcode/zcode-cua
+# ZenCode Computer Use runtime
 
-The Computer Use runtime starts the bundled macOS executor through the
-`maka.cu/2` stdio protocol. Windows and Linux use platform-specific native
-MCP stdio executors. Other legacy surfaces (Helper install/launch/verify,
-PiP session client, native addon loader) remain unavailable and fail closed.
+The production runtime uses trycua/cua Driver 0.71.1 over private MCP stdio on macOS, Windows and Linux. ZenCode owns session identity, enabled-plugin admission, serialized calls, cancellation and cleanup. Only desktop tools are exposed. Native snapshot tokens and capture provenance are enforced by Driver.
 
-License: Apache-2.0.
+See `specs/cua-driver-migration.md` for the current contract. The earlier native backend specs and fixtures are historical regression material, not production backends.
+
+License: Apache-2.0 for this adapter; MIT for the bundled Cua Driver executable.

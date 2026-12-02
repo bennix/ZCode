@@ -15,6 +15,7 @@ test("Weixin end-to-end command routing uses goal API, explicit Yolo and two-ste
   setDataBaseDir(base);
   const calls: any[] = [];
   let mode = "build";
+  let computerEnabled = false;
   let busy = false;
   let listener: (event: any) => Promise<void> = async () => {};
   let acceptPermission = true;
@@ -52,6 +53,10 @@ test("Weixin end-to-end command routing uses goal API, explicit Yolo and two-ste
   };
   const service = createBotsService({
     runStartupBackgroundTasks: false,
+    computerControlPlugins: {
+      listPlugins: async () => ({plugins:[{id:"computer-use@zcode-plugins-official",enabled:computerEnabled}]}),
+      setPluginEnabled: async (params:any) => {calls.push({computer:params});computerEnabled=params.enabled;return {enabled:computerEnabled};},
+    } as any,
     generateIntentText: async () => {
       calls.push({ intent: true });
       return { text: JSON.stringify({ kind: "chat", prompt: "follow up", useReference: false }) };
@@ -77,6 +82,7 @@ test("Weixin end-to-end command routing uses goal API, explicit Yolo and two-ste
       }),
     } as any,
     zcodeTaskService: {
+      stopGeneration: async (params:any) => {calls.push({stop:params});busy=false;},
       createTask: async (p: any) => {
         calls.push({ create: p });
         return task;
@@ -292,6 +298,26 @@ test("Weixin end-to-end command routing uses goal API, explicit Yolo and two-ste
       message(`确认清空 ${again[0]!.text.match(/确认清空 ([a-f0-9]+)/u)![1]}`),
     );
     assert.deepEqual(await readdir(getWeixinWorkspacePath("wx")), []);
+    const unauthorized=message("/computer on");
+    unauthorized.actor.providerUserId="stranger";
+    await service.handleInboundMessage(unauthorized);
+    assert.equal(computerEnabled,false,"unbound users cannot enable computer control");
+    const notEnabled=await service.handleInboundMessage(message("/computer 截图并回传"));
+    assert.match(notEnabled[0]!.text,/未开启/);
+    await service.handleInboundMessage(message("/computer on"));
+    assert.equal(computerEnabled,true);
+    const intentCount=calls.filter(c=>c.intent).length;
+    await service.handleInboundMessage(message("/computer 截图并回传"));
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(calls.filter(c=>c.intent).length,intentCount,"computer actions bypass image intent classifier");
+    assert.match(calls.filter(c=>c.prompt).at(-1).prompt.content,/真实 Driver/);
+    busy=true;
+    const busyReply=await service.handleInboundMessage(message("/computer off"));
+    assert.match(busyReply[0]!.text,/先 \/stop/);
+    await service.handleInboundMessage(message("/computer stop"));
+    assert.equal(calls.filter(c=>c.stop).at(-1).stop.taskId,"task-1");
+    await service.handleInboundMessage(message("/computer off"));
+    assert.equal(computerEnabled,false);
   } finally {
     await service.disposeAllAndWait();
     setDataBaseDir(null);

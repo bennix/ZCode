@@ -1,42 +1,36 @@
-import { execFile } from "node:child_process";
-import { resolve } from "node:path";
-import { promisify } from "node:util";
-
-const execFileAsync = promisify(execFile);
+import { resolveCuaDriverPath, createCuaDriverRuntime } from "./cua-driver.js";
 
 export function resolveMacComputerUseExecutablePath(pluginRoot, arch = process.arch) {
-  if (typeof pluginRoot !== "string" || !pluginRoot.trim()) {
-    throw new Error("Computer Use packaged plugin root is unavailable");
-  }
-  if (arch !== "arm64" && arch !== "x64") {
-    throw new Error(`Unsupported macOS Computer Use architecture: ${arch}`);
-  }
-  return resolve(pluginRoot, "bin", `macos-${arch}`, "OpenComputerUse");
+  return resolveCuaDriverPath({ ZCODE_CUA_PLUGIN_ROOT: pluginRoot }, "darwin", arch);
 }
 
 export async function readMacComputerUseDoctor({ pluginRoot, arch = process.arch, signal } = {}) {
-  const executable = resolveMacComputerUseExecutablePath(pluginRoot, arch);
-  // JSON 模式与 --no-onboarding 同时指定，状态查询绝不打开授权窗或触发用户交互。
-  const { stdout } = await execFileAsync(executable, ["doctor", "--json", "--no-onboarding"], {
-    encoding: "utf8",
-    timeout: 10_000,
-    maxBuffer: 1024 * 1024,
-    signal,
+  const runtime = createCuaDriverRuntime({
+    env: { ZCODE_CUA_PLUGIN_ROOT: pluginRoot },
+    platform: "darwin",
+    arch,
   });
-  const report = JSON.parse(stdout);
-  if (
-    report?.schemaVersion !== 1 ||
-    typeof report?.permissions?.accessibility !== "boolean" ||
-    typeof report?.permissions?.screenRecording !== "boolean" ||
-    typeof report?.screenLocked !== "boolean"
-  ) {
-    throw new Error("Computer Use native diagnosis returned an invalid response");
+  try {
+    const response = await runtime.execute({
+      toolName: "permissions.check",
+      context: { workspaceKey: "permission-check", sessionId: "read-only", runtimeScope: "main" },
+      signal,
+    });
+    const report = response.structuredContent;
+    if (
+      response.isError ||
+      typeof report?.accessibility !== "boolean" ||
+      typeof report?.screen_recording !== "boolean"
+    )
+      throw new Error("Cua Driver permission diagnosis unavailable");
+    // 只读 preflight 不证明抓屏成功或屏幕未锁定；不要把未测量的状态写成成功。
+    return {
+      permissions: {
+        accessibility: report.accessibility,
+        screenRecording: report.screen_recording,
+      },
+    };
+  } finally {
+    await runtime.dispose();
   }
-  return {
-    permissions: {
-      accessibility: report.permissions.accessibility,
-      screenRecording: report.permissions.screenRecording,
-    },
-    screenLocked: report.screenLocked,
-  };
 }

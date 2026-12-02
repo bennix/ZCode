@@ -13,14 +13,23 @@ test("macOS settings reads the packaged executor diagnosis without opening onboa
     await writeFile(
       executable,
       `#!/usr/bin/env node
-if (process.argv.slice(2).join(" ") !== "doctor --json --no-onboarding") process.exit(17);
-console.log(JSON.stringify({schemaVersion:1,permissions:{accessibility:true,screenRecording:false},screenLocked:true,readiness:{hostProtocol:true}}));
+const readline = require('node:readline');
+(async()=>{for await(const line of readline.createInterface({input:process.stdin})) {
+ const q=JSON.parse(line); if(!('id' in q))continue;
+ let result={protocolVersion:'2025-06-18'};
+ if(q.method==='tools/list')result={tools:[{name:'check_permissions',inputSchema:{properties:{session:{}}}}]};
+ if(q.method==='tools/call') {
+  if(q.params.name==='check_permissions' && q.params.arguments.prompt!==false)process.exit(17);
+  result={content:[],structuredContent:{accessibility:true,screen_recording:false}};
+ }
+ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:q.id,result})+'\\n');
+}})();
 `,
     );
     await chmod(executable, 0o755);
     const diagnosis = await readMacComputerUseDoctor({ pluginRoot: root, arch: "arm64" });
     assert.deepEqual(diagnosis.permissions, { accessibility: true, screenRecording: false });
-    assert.equal(diagnosis.screenLocked, true);
+    assert.equal(diagnosis.screenLocked, undefined);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

@@ -1,3 +1,4 @@
+import { parseWeixinComputerCommand, prepareWeixinComputerCommand, weixinComputerTaskPrompt, WEIXIN_COMPUTER_HELP, type WeixinComputerPlugins } from "./weixinComputerControl.js";
 import { createHistoricalArtifactMenu, findHistoricalArtifacts, parseArtifactRegeneration, parseArtifactRetrieval } from "./weixinHistoricalArtifacts.js";
 import { matchTaskTitles } from "./taskTitleMatching.js";
 import { createWeixinTaskGuide } from "./weixinTaskGuide.js";
@@ -285,6 +286,7 @@ function validateBotConfig(config: BotsConfigFile, candidate: BotConfig): void {
 }
 
 interface BotsServiceDeps {
+  computerControlPlugins?: WeixinComputerPlugins;
   generateIntentText?: (params: {workspacePath:string;workspaceIdentity?:string;selection:ModelSelection;prompt:string})=>Promise<{text:string}>;
   fetchImpl?: typeof fetch;
   credentialService: ICredentialService;
@@ -4872,6 +4874,7 @@ export function createBotsService(
       lines.push("/产物 或 取回产物：列出当前历史任务已有文件，按 /取回产物 <确认码> <编号> 直接发送，不继续生成。/重新生成产物 <修改要求> 则继续原任务生成新版并回传。");
       lines.push("/任务（/tasks）列出可访问项目的任务和目录；按菜单选择或 /切换任务 <任务ID、名称或关键词> 切换任务及目录；多个匹配会列出候选。/进度（/status）查询当前任务状态、耗时和执行步骤；/项目 切换项目。运行中可查询，切换其他任务前请 /停止。也可直接问：有哪些任务、当前任务进度。");
       lines.push("/think 或 /思考 查看当前模型可用思考档位；/think low 设置当前任务（以菜单实际支持为准）。默认模型和思考强度可在设置 → 微信控制中修改；/model 可手动切换当前任务模型。只有生图使用图像模型。");
+      lines.push(WEIXIN_COMPUTER_HELP);
       lines.push("/wechat 专属工作目录；/goal 长程任务引导；/goal show|pause|resume|clear 管理目标；/clean 二次确认清空专属目录。");
     }
     return lines.join("\n");
@@ -5014,7 +5017,7 @@ export function createBotsService(
     }
   }
 
-  async function handleMessage(message: BotInboundMessage): Promise<BotOutboundMessage[]> {
+  async function handleMessage(message: BotInboundMessage, computerControl = false): Promise<BotOutboundMessage[]> {
     const auth = await withAuthorizedContext(message, "message");
     if (!auth.ok) {
       return auth.reply;
@@ -5092,7 +5095,7 @@ export function createBotsService(
       ];
     }
     // 修复：继续指令必须回到原 session，不能经意图分类重新创建图片或文件任务。
-    if (message.actor.provider === "weixin" && !continuation) {
+    if (message.actor.provider === "weixin" && !continuation && !computerControl) {
       const incomingPhotos = preparedMessage.zcodeAttachments.filter(
         (item) => item.kind === "image" && item.localPath,
       );
@@ -5822,6 +5825,20 @@ export function createBotsService(
           return handleStructuredElicitationResponse(message, message.elicitationResponse);
         }
         if (actor.provider === "weixin") {
+          const computer = parseWeixinComputerCommand(message.text);
+          if (computer?.kind === "stop") message = { ...message, text: "/stop" };
+          else if (computer) {
+            const auth = await withAuthorizedContext(message, computer.kind === "status" ? "status" : computer.kind === "task" ? "message" : "mode");
+            if (!auth.ok) return auth.reply;
+            try {
+              const prepared = await prepareWeixinComputerCommand({command:computer,workspacePath:auth.context.workspacePath,workspaceIdentity:auth.context.workspaceIdentity,running:await isContextActiveTaskRunning(auth.context),plugins:deps.computerControlPlugins});
+              if ("reply" in prepared) return [createOutbound(message.actor,prepared.reply)];
+              // 电脑任务直接进入原任务通道，避免把“截图”误送到生图模型。
+              return handleMessage({...message,text:weixinComputerTaskPrompt(prepared.task)},true);
+            } catch(error) {
+              return [createOutbound(message.actor,"电脑控制准备失败："+(error instanceof Error ? error.message : "未知错误"))];
+            }
+          }
           const regeneration = parseArtifactRegeneration(message.text);
           if (regeneration !== null) {
             // 用户明确选择重新生成才恢复任务；取回文件及文件变化不会触发这条写入路径。

@@ -7,12 +7,18 @@ export function mapMacComputerUseDoctorStatus(
   // 锁屏会让抓屏探针失败，但不能把已授予的 TCC 权限改判为缺权。
   return {
     available: true,
-    grantOwner: "OpenComputerUse",
-    grantOwnerDisplayName: "ZenCode Computer Use",
+    grantOwner: "ZenCode",
+    grantOwnerDisplayName: "ZenCode",
     accessibility: diagnosis.permissions.accessibility ? "granted" : "denied",
     screenRecording: diagnosis.permissions.screenRecording ? "granted" : "denied",
-    accessibilityProbeOk: diagnosis.permissions.accessibility && !diagnosis.screenLocked,
-    screenCaptureProbeOk: diagnosis.permissions.screenRecording && !diagnosis.screenLocked,
+    accessibilityProbeOk:
+      diagnosis.screenLocked === undefined
+        ? undefined
+        : diagnosis.permissions.accessibility && !diagnosis.screenLocked,
+    screenCaptureProbeOk:
+      diagnosis.screenLocked === undefined
+        ? undefined
+        : diagnosis.permissions.screenRecording && !diagnosis.screenLocked,
     screenLocked: diagnosis.screenLocked,
   };
 }

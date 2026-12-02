@@ -2327,6 +2327,7 @@ export function createLocalServices(options: {
     .register(
       IBotsService,
       createBotsService({
+        computerControlPlugins: isDesktopAttachedRemote ? undefined : zcodeAgentService,
         generateIntentText: (params) =>
           zcodeAgentService.generateWorkspaceText({ ...params, querySource: "weixin-intent" }),
         fetchImpl: hostApiNetworkTransport.fetch,

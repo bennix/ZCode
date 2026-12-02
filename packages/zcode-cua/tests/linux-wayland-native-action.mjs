@@ -1,3 +1,4 @@
+import { fixtureWindow, fixtureElement } from "./driver-fixture-helpers.mjs";
 import assert from "node:assert/strict";
 import { spawn, execFile } from "node:child_process";
 import { once } from "node:events";
@@ -94,47 +95,24 @@ try {
     env: environment,
     platform: "linux",
   });
-  const doctorResponse = await call("doctor", {});
-  const doctor = JSON.parse(doctorResponse.content[0].text);
-  assert.equal(doctor.platform.xdg_session_type, "wayland");
-  assert.equal(
-    doctor.readiness.can_build_accessibility_tree,
-    true,
-    JSON.stringify(doctor.readiness),
-  );
-
+  const target = await fixtureWindow(call, zenity.pid);
   let observed;
-  let button;
-  for (let attempt = 0; attempt < 100; attempt++) {
-    observed = await call("get_app_state", { app: "zenity" });
-    const state = JSON.parse(observed.content[0].text);
-    button = state.accessibility_tree?.find(
-      (node) => node.role === "button" && node.name === "ZenCodeConfirm",
-    );
-    if (button) break;
-    if (zenity.exitCode !== null) break;
-    await delay(100);
+  let token;
+  for (let attempt = 0; attempt < 40; attempt++) {
+    observed = await call("get_window_state", {
+      ...target,
+      tree_format: "elements",
+      include_screenshot: false,
+    });
+    try {
+      token = fixtureElement(observed, "ZenCodeConfirm");
+      break;
+    } catch {
+      await delay(100);
+    }
   }
-  assert.ok(button, "Zenity confirmation button was not visible in the AT-SPI tree");
-  const snapshotId = observed.content
-    .filter((item) => item.type === "text")
-    .map((item) => JSON.parse(item.text))
-    .find((item) => item.zcodeSnapshotId)?.zcodeSnapshotId;
-  assert.ok(snapshotId, "observation must issue a ZenCode snapshot ID");
-  const clicked = await runtime.execute({
-    toolName: "platform.call",
-    arguments: {
-      name: "click",
-      arguments: { element_index: button.index },
-      snapshotId,
-    },
-    context,
-    signal: AbortSignal.timeout(30_000),
-  });
-  assert.notEqual(clicked.isError, true, clicked.content?.[0]?.text?.slice(0, 500));
-  const action = JSON.parse(clicked.content[0].text);
-  assert.equal(action.ok, true);
-  assert.match(action.message, /AT-SPI action/u);
+  assert.ok(token, "Zenity confirmation button must be observed before input");
+  await call("click", { ...target, element_token: token });
   const exit =
     zenity.exitCode === null
       ? await Promise.race([

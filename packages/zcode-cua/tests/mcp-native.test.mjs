@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { access, chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createComputerUseRuntime } from "../index.js";
+import { createComputerUseRuntime } from "./fixtures/legacy-runtime.mjs";
 import { assertLinuxGlibcCompatible } from "../mcp-native.js";
 
 test("Linux executor reports its glibc 2.39 runtime baseline", () => {
