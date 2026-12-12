@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {rememberedImageBatch,restoreImageBatchMemory} from "../src/runtime/helpers/image-batch-memory.js";
+import {IMAGE_BATCH_EXHAUSTED,rememberedImageBatch,restoreImageBatchMemory} from "../src/runtime/helpers/image-batch-memory.js";
 test("durable completed batches survive a new client; interrupted batches wait for explicit run",async()=>{
  const rows=new Map<string,any>();let calls=0,restored=0;
  const store=()=>({sessionEntries:async()=>[...rows.values()],saveSessionEntry:async(e:any)=>{rows.set(e.id,structuredClone(e));}}) as any;
@@ -37,4 +37,27 @@ test("interrupt in batch two, restart and continue reuse batch one",async()=>{
  interrupt=false;
  await run();
  assert.deepEqual(calls,[1,2,2,3,4,5,6,7,8,9,10,11]);
+});
+
+test("an exhausted checkpoint survives a new client without being counted as a summary", async () => {
+  const rows = new Map<string, any>();
+  const store = () => ({
+    sessionEntries: async () => [...rows.values()],
+    saveSessionEntry: async (entry: any) => { rows.set(entry.id, structuredClone(entry)); },
+  }) as any;
+  const params = {
+    sessionId: "fixture" as any,
+    fingerprintInput: { image: "one" },
+    batch: 1,
+    total: 1,
+    onRestored: async () => assert.fail("Exhaustion is not a completed summary"),
+  };
+  await rememberedImageBatch({ ...params, store: store(), run: async () => IMAGE_BATCH_EXHAUSTED });
+  assert.equal(await restoreImageBatchMemory(store(), params.sessionId), 0);
+  assert.equal(
+    await rememberedImageBatch({ ...params, store: store(), run: async () => assert.fail("Repeated request") }),
+    IMAGE_BATCH_EXHAUSTED,
+  );
+  assert.equal([...rows.values()][0].data.status, "exhausted");
+  assert.equal([...rows.values()][0].data.summary, undefined);
 });

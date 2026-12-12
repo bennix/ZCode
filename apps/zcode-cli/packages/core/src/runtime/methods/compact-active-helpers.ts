@@ -6,6 +6,7 @@ import {
 } from "../deps.js";
 import type {
   CompactTimelinePayload,
+  Model,
   SessionEvent,
   SessionEventType,
   TraceContext,
@@ -90,6 +91,15 @@ export function buildCompactSummaryRequestMessages(
   }).messages;
 }
 
+// 压缩只需整理已有事实。单独绑定低档，避免沿用主任务的高强度推理。
+export function bindCompactModel(model: Model): Model {
+  if (!model.optionSpecs.reasoningLevel.values.includes("low")) return model;
+  return model.bind({
+    reasoningLevel: "low",
+    maxOutputTokens: Math.min(4096, model.optionSpecs.maxOutputTokens.max),
+  });
+}
+
 export function formatCompactSummaryOrThrow(
   runtime: AgentRuntimeInternal,
   result: RuntimeModelTextResult,
@@ -110,6 +120,20 @@ export function formatCompactSummaryOrThrow(
     });
   }
 
+  // 截断的交接内容会丢失约束，必须在写入压缩边界前拦截。
+  if (
+    result.finishReason === "length" ||
+    (result.text.includes("<summary>") && !result.text.includes("</summary>"))
+  ) {
+    throw createCoreError(
+      CoreErrorType.ModelError,
+      "Compact summary incomplete. Original history retained.",
+      {
+        recoverable: true,
+        retryable: false,
+      },
+    );
+  }
   const summary = formatCompactSummary(result.text);
   if (!summary) {
     throw createCoreError(CoreErrorType.ModelError, "Failed to generate compact summary", {

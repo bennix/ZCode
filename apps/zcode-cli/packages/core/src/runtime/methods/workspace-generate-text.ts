@@ -31,6 +31,7 @@ const WORKSPACE_GENERATE_TEXT_TIMEOUT_MS = 60_000;
 // gpt-6-astra 等模型拒绝 max_output_tokens < 16。探测若仍传 1，请求已经到达供应商也会被 400，
 // 设置页会把它显示成连接失败。16 是当前供应商公开的下限，仍然远小于辅助生成的 5000。
 const CONNECTIVITY_PROBE_MAX_OUTPUT_TOKENS = 16;
+const ASTRA_CONNECTIVITY_PROBE_MAX_OUTPUT_TOKENS = 256;
 // 探测请求使用固定最小 prompt，避免多余推理开销；不可改写角色、文本或混入会话历史。
 const CONNECTIVITY_PROBE_SYSTEM = ZENMUX_CONNECTIVITY_PROBE_SYSTEM;
 const CONNECTIVITY_PROBE_USER = ZENMUX_CONNECTIVITY_PROBE_USER;
@@ -71,13 +72,15 @@ export async function testModelConnectivity(
     return;
   }
   // 连接探测不需要生成正文；复用辅助生成的 5,000 预算会等待多余推理和输出。
-  // 预算取供应商下限与模型声明上限中的较小值，仍使用最低公开档位，不改变其他辅助调用。
+  // 修复：通用配置的第一档可能是供应商不接受的 none；优先探测模型公开的低档。
+  const levels = baseModel.optionSpecs.reasoningLevel.values;
+  const probeBudget =
+    String(baseModel.modelId) === "openai/gpt-6.3-astra"
+      ? ASTRA_CONNECTIVITY_PROBE_MAX_OUTPUT_TOKENS
+      : CONNECTIVITY_PROBE_MAX_OUTPUT_TOKENS;
   const model = baseModel.bind({
-    reasoningLevel: baseModel.optionSpecs.reasoningLevel.values[0]!,
-    maxOutputTokens: Math.min(
-      CONNECTIVITY_PROBE_MAX_OUTPUT_TOKENS,
-      baseModel.optionSpecs.maxOutputTokens.max,
-    ),
+    reasoningLevel: levels.includes("low") ? "low" : levels[0]!,
+    maxOutputTokens: Math.min(probeBudget, baseModel.optionSpecs.maxOutputTokens.max),
   });
   await runConnectivityProbe.call(this, model, options);
 }
@@ -210,8 +213,7 @@ async function generateWorkspaceTextImpl(
     options?.abortSignal ?? AbortSignal.timeout(WORKSPACE_GENERATE_TEXT_TIMEOUT_MS);
   // Git Commit 调用方曾传入固定 256，Core 又按 querySource 丢弃，形成虚假接口。
   // 通用生成入口只处理调用方真实提供的预算；Git 辅助调用不再由上游伪造固定上限。
-  const requestMaxOutputTokens =
-    auxiliaryRequest ? undefined : input.maxOutputTokens;
+  const requestMaxOutputTokens = auxiliaryRequest ? undefined : input.maxOutputTokens;
 
   const modelRequest = {
     abortSignal,

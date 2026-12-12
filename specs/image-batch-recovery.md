@@ -1,7 +1,7 @@
 # Image batch recovery
 Persist each batch in the existing session_entries store (no new database schema).
 Core owns checkpoints, keyed by session + model + analysis version + full batch input
-fingerprint. Store only status, batch counters and completed analysis, never raw image
+fingerprint. Store only status, batch counters, a split checkpoint or completed analysis, never raw image
 bytes. Save running before dispatch and completed before advancing. Failure becomes
 interrupted. Cold resume changes stale running entries to interrupted; does no model
 or external delivery IO. Existing SessionResumed/history hydration remains authoritative.

@@ -56,6 +56,7 @@ import {
   buildCompactSummaryRequestMessages,
   createCompactContextExceededFinishError,
   createCompactPromptTooLongError,
+  bindCompactModel,
   formatCompactSummaryOrThrow,
   persistCompactTimelineEvent,
 } from "./compact-active-helpers.js";
@@ -171,11 +172,12 @@ async function compactActiveConversationImpl(
   const trigger = options.trigger ?? CompactTrigger.Manual;
   const phase = options.phase ?? defaultCompactPhaseForTrigger(trigger);
   const compactReason = options.compactReason ?? defaultCompactReasonForTrigger(trigger);
-  const compactModel =
+  const sourceModel =
     options.model ??
     createRuntimeModel(this, {
       selection: this.getSessionModelSelection(),
     });
+  const compactModel = bindCompactModel(sourceModel);
   const executionMaxOutputTokens = compactModel.optionSpecs.maxOutputTokens.max;
   // Active compact 会跨多个 await 保留这份成员浅快照；它依赖 RuntimeMessageEntry
   // 不可变约定。selection、provider render 和最终 replace 会创建各自拥有的副本，
@@ -719,6 +721,7 @@ function capCompactSummaryMaxOutputTokens(model: Model): number {
     resolveNormalRequestMaxOutputTokens({
       modelMaxOutputTokens: model.optionSpecs.maxOutputTokens.max,
     }),
+    model.options.maxOutputTokens ?? MAX_OUTPUT_TOKENS_FOR_SUMMARY,
     MAX_OUTPUT_TOKENS_FOR_SUMMARY,
   );
   return Math.min(desired, model.optionSpecs.maxOutputTokens.max);

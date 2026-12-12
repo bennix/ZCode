@@ -392,11 +392,33 @@ export class ModelConfigRules {
         if (rule.providerId !== input.providerId || rule.modelId !== input.modelId) continue;
         // 手动规则要求所有可编辑叶子齐全，因此可直接覆盖；系统叶子继续来自当前身份的规则。
         // 清空整份基线会既丢失系统映射，也迫使 UI 把旧模型的隐藏配置复制进个人规则。
+        const personal = rule.config.toJSON();
+        const savedReasoning = personal.optionSpecs?.reasoningLevel;
+        const recommendedReasoning = result.optionSpecs?.reasoningLevel;
+        let config = rule.config;
+        if (
+          rule.type === "provider-model" &&
+          input.templateId === "zenmux" &&
+          input.modelId === "openai/gpt-6.3-astra" &&
+          savedReasoning?.map === "{}" &&
+          savedReasoning.values?.join(",") === "low,medium,high,xhigh,max" &&
+          recommendedReasoning?.map &&
+          recommendedReasoning.map !== "{}"
+        ) {
+          // 修复：旧的推荐规则保存了空占位映射，覆盖新内置协议后会让“低”无法传给供应商。
+          config = ModelConfig.fromData({
+            ...personal,
+            optionSpecs: {
+              ...personal.optionSpecs,
+              reasoningLevel: { values: savedReasoning.values },
+            },
+          });
+        }
         result = (
           rule.type === "manual-provider-model"
             ? ModelConfig.fromData(clearManualModelConfig(result.toJSON()))
             : result
-        ).overlay(rule.config);
+        ).overlay(config);
         continue;
       }
       if (rule.type === "template-model") {

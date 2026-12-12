@@ -25,3 +25,17 @@ Acceptance: Grok PDF produces /responses input_file; other ZenMux models retain 
 explicit model selection survives serialization; null inherits provider default; settings save
 failure remains visible via existing feedback. UI scenario: choose a model protocol, reopen
 Settings, verify selection and issue an attachment request through the selected endpoint.
+
+
+## ZenMux GPT-6.3 Astra
+
+The builtin ZenMux template advertises the registry context (1,050,000) and
+generation cap (128,000). It defaults this exact model to Responses, with distinct
+wire mappings for Responses, Chat Completions, and Messages. Expose the live-confirmed low, medium, high, xhigh and max levels. Existing explicit
+manual overrides keep their normal precedence. For an old recommended ZenMux rule
+with the exact legacy five-level list and empty map, keep the levels and inherit
+the protocol map when one exists. This leaves explicit no-reasoning presets intact. Connections use the same resolved model and prefer low when
+available; the Astra probe allows 256 total output tokens for minimal reasoning.
+Preserve the fixed probe messages and System One special path. An output-limit
+finish proves transport connectivity. API rejection and an unfinished stream still
+fail the test through the existing error path.

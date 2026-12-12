@@ -6,9 +6,14 @@ import {
   ProviderApiConfig,
   ProviderConfig,
 } from "../src/config/provider-config.js";
+import { ModelConfigRules } from "../src/config/model-config.js";
+import {
+  parsePersonalModelConfigRules,
+  parseZCodeBuiltinModelConfigRules,
+} from "../src/config/schema.js";
 import { createRegistryProviderConfig, serializeRegistryProviderConfig } from "../src/resolver.js";
 
-test("ZenMux Grok alone defaults to Responses and survives serialization", async () => {
+test("ZenMux per-model Responses defaults survive serialization", async () => {
   const builtins = JSON.parse(
     await readFile(new URL("../../../config/provider/zcode-builtin.json", import.meta.url), "utf8"),
   );
@@ -17,6 +22,39 @@ test("ZenMux Grok alone defaults to Responses and survives serialization", async
   );
   const api = new ProviderApiConfig(template.config.api);
   assert.equal(api.resolveModelApiType("x-ai/grok-4.7"), "openai-responses");
+  assert.equal(api.resolveModelApiType("openai/gpt-6.3-astra"), "openai-responses");
+  const builtInRules = parseZCodeBuiltinModelConfigRules(builtins.config.modelConfigRules);
+  const levels = ["low", "medium", "high", "xhigh", "max"];
+  const personalRules = parsePersonalModelConfigRules({
+    manualProviderModelRules: [],
+    providerModelRules: [
+      {
+        providerId: "zenmux",
+        modelId: "openai/gpt-6.3-astra",
+        config: { optionSpecs: { reasoningLevel: { values: levels, map: "{}" } } },
+      },
+    ],
+  });
+  const rules = ModelConfigRules.composeEffective(builtInRules, personalRules);
+  for (const [apiType, field] of [
+    ["openai-responses", '"reasoning"'],
+    ["openai-chat-completions", '"reasoning_effort"'],
+    ["anthropic-messages", '"output_config"'],
+  ]) {
+    const model = rules
+      .resolve({
+        providerId: "zenmux",
+        templateId: "zenmux",
+        modelId: "openai/gpt-6.3-astra",
+        baseUrl: api.baseUrl,
+        apiType,
+      })
+      .toJSON();
+    assert.deepEqual(model.optionSpecs?.reasoningLevel?.values, levels);
+    assert.ok(model.optionSpecs?.reasoningLevel?.map?.includes(field), apiType);
+    assert.equal(model.properties?.contextWindow, 1_050_000);
+    assert.equal(model.optionSpecs?.maxOutputTokens?.max, 128_000);
+  }
   assert.equal(api.resolveModelApiType("anthropic/claude-opus-5.5"), "openai-chat-completions");
   const config = new ProviderConfig({
     ...template.config,

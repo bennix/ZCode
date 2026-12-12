@@ -5,6 +5,7 @@ export const ZENMUX_TEMPLATE_ID = "zenmux";
 export const ZENMUX_BASE_URL = "https://zenmux.ai/api/v1";
 export const ZENMUX_INVITE_URL = "https://zenmux.ai/invite/GBQMC5";
 export const ZENMUX_BUILTIN_MODEL_IDS = [
+  "openai/gpt-6.3-astra",
   "openai/gpt-6-astra",
   "openai/gpt-6-sol",
   "anthropic/claude-opus-5.5",
