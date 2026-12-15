@@ -82,7 +82,7 @@ export function createGenerateTextOptions(input: {
     output: input.request.responseJsonSchema
       ? Output.object({ schema: jsonSchema(input.request.responseJsonSchema) })
       : undefined,
-    providerOptions: requestProviderOptions,
+    providerOptions: withAstraAudio(input.resolved, requestProviderOptions),
     abortSignal: input.request.abortSignal,
     headers: mergeRequestHeaders(
       input.resolved.headers,
@@ -141,7 +141,7 @@ export function createStreamTextOptions(input: {
     frequencyPenalty: input.request.frequencyPenalty,
     stopSequences: input.request.stopSequences,
     seed: input.request.seed,
-    providerOptions: requestProviderOptions,
+    providerOptions: withAstraAudio(input.resolved, requestProviderOptions),
     abortSignal: input.request.abortSignal,
     headers: mergeRequestHeaders(
       input.resolved.headers,
@@ -176,6 +176,23 @@ function toAiSdkToolChoice(
   toolChoice?: ModelToolChoice,
 ): AiSdkGenerateTextOptions["toolChoice"] | undefined {
   return toolChoice as AiSdkGenerateTextOptions["toolChoice"] | undefined;
+}
+
+// SDK 默认丢弃 Responses 中未识别的文件，需保留 WAV 到端点适配层。
+function withAstraAudio(
+  resolved: ResolvedAiSdkModel,
+  options: Record<string, unknown> | undefined,
+) {
+  if (
+    resolved.providerKind !== "openai" ||
+    String(resolved.modelId) !== "openai/gpt-6.3-astra" ||
+    !resolved.properties?.inputFormat.supportsAudio
+  )
+    return options;
+  return {
+    ...options,
+    openai: { ...asPlainRecord(options?.openai), passThroughUnsupportedFiles: true },
+  };
 }
 
 function mergeProviderOptions(

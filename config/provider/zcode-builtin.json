@@ -3323,6 +3323,7 @@
           "apiTypeMatch": "openai-responses",
           "baseUrlMatch": "https://zenmux\\.ai/api/v1/?",
           "config": {
+            "properties": { "inputFormat": { "supportsAudio": true } },
             "optionSpecs": {
               "reasoningLevel": {
                 "map": "{\"reasoning\": {\"effort\": reasoningLevel}}"

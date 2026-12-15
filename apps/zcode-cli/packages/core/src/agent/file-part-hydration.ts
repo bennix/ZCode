@@ -1,3 +1,4 @@
+import { isComposerWave } from "@zcode/shared";
 import type {
   AttachmentRef,
   FilePart,
@@ -29,6 +30,14 @@ export async function filePartToContentBlock(
     };
   }
 
+  // 仅恢复输入框转换并通过校验的 WAV，不能把任意二进制附件提升为模型输入。
+  if (
+    part.mime === "audio/wav" &&
+    dataUrl?.startsWith("data:audio/wav;base64,") &&
+    isComposerWave(dataUrl.slice("data:audio/wav;base64,".length))
+  ) {
+    return { type: "file", mediaType: part.mime, name: part.filename, dataUrl, source };
+  }
   // 增加 video 时曾把原有 PDF allowlist 泛化为所有非文本 MIME，
   // 导致 audio 等未支持类型在冷恢复后意外变成 provider file 输入。
   if (isPdfMime(part.mime) && dataUrl) {

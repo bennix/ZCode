@@ -31,6 +31,7 @@ export interface ProviderRuntimeOptions extends ProviderConfigRuntimeOptions {
 }
 
 export interface ProviderRuntimeDependencies {
+  readonly dictationFetch?: typeof fetch;
   readonly configRuntime: ProviderConfigRuntime;
   readonly accountSource?: RefreshableProviderSource<AccountProviderConfigSnapshot>;
   readonly disposeAccountSource?: () => void;
@@ -105,6 +106,7 @@ export class ProviderRuntime {
       settingsFacade,
       ensureReady,
       dependencies.testConnectivity,
+      dependencies.dictationFetch,
     );
     this.#modelSelectionRuntime = createModelSelectionService(
       createNodeModelSelectionFacade(this.registryService),

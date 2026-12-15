@@ -80,7 +80,11 @@ function V4ComposerControlTogglesImpl({
       lastFailedPluginId === BROWSER_USE_PLUGIN_ID);
 
   return (
-    <div className="flex items-center gap-1" data-composer-collapse-priority="0">
+    // 测量器已标记紧凑态，按钮还保留长标签会在窄屏越过发送区。
+    <div
+      className="group/controls flex min-w-0 flex-wrap items-center gap-1"
+      data-composer-collapse-priority="0"
+    >
       {showLocalComputerControl ? (
         <ControlToggle
           pressed={computerPlugin?.enabled === true}
@@ -144,17 +148,19 @@ function ControlToggle({
       aria-pressed={pressed}
       aria-label={label}
       disabled={disabled}
-      title={unavailableReason}
+      title={unavailableReason ?? label}
       onClick={() => onPressedChange(!pressed)}
       className={cn(
-        "h-7 w-fit justify-center gap-1 rounded-lg border px-2 py-1.5 text-ui-base transition-colors",
+        "h-7 w-fit justify-center gap-1 rounded-lg border px-2 py-1.5 text-ui-base transition-colors group-data-[composer-compact=true]/controls:size-7 group-data-[composer-compact=true]/controls:p-0",
         pressed
           ? "border-foreground bg-foreground text-background hover:bg-foreground/90"
           : "border-border bg-background text-foreground-subtle hover:bg-muted",
       )}
     >
       {icon}
-      <span className="inline-flex whitespace-nowrap">{label}</span>
+      <span className="inline-flex whitespace-nowrap group-data-[composer-compact=true]/controls:hidden">
+        {label}
+      </span>
     </Button>
   );
 }

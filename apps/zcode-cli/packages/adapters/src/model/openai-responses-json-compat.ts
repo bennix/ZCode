@@ -1,10 +1,11 @@
+import { ZENMUX_BASE_URL } from "@zcode/shared";
 import { randomUUID } from "node:crypto";
 
 type ProviderFetch = typeof globalThis.fetch;
 
 export function createOpenAIResponsesJsonCompatFetch(baseFetch: ProviderFetch): ProviderFetch {
   return async (input, init) => {
-    const response = await baseFetch(input, init);
+    const response = await baseFetch(input, adaptAstraAudio(input, init));
     if (!response.ok || isEventStream(response)) {
       return response;
     }
@@ -100,4 +101,31 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
     return undefined;
   }
   return value as Record<string, unknown>;
+}
+
+// 实测 ZenMux Responses 拒绝通用 input_file 音频及嵌套 input_audio.data。
+// 仅改写本端点、模型和用户音轨，其他模型、工具结果与 PDF 保持原状。
+function adaptAstraAudio(input: RequestInfo | URL, init?: RequestInit): RequestInit | undefined {
+  const url = input instanceof Request ? input.url : String(input);
+  if (
+    url !== ZENMUX_BASE_URL + "/responses" ||
+    typeof init?.body !== "string" ||
+    !init.body.includes("data:audio/wav;base64,")
+  )
+    return init;
+  const body = asRecord(JSON.parse(init.body));
+  if (body?.model !== "openai/gpt-6.3-astra" || !Array.isArray(body.input)) return init;
+  for (const entry of body.input) {
+    const message = asRecord(entry);
+    if (message?.role !== "user" || !Array.isArray(message.content)) continue;
+    message.content = message.content.map((part: unknown) => {
+      const file = asRecord(part);
+      return file?.type === "input_file" &&
+        typeof file.file_data === "string" &&
+        file.file_data.startsWith("data:audio/wav;base64,")
+        ? { type: "input_audio", audio_url: file.file_data }
+        : part;
+    });
+  }
+  return { ...init, body: JSON.stringify(body) };
 }

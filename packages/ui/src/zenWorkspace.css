@@ -1,0 +1,257 @@
+/* 交互层只画装饰，不改变编辑器的测量范围和拖放目标。 */
+@property --zen-angle {
+  syntax: "<angle>";
+  initial-value: 22deg;
+  inherits: false;
+}
+@keyframes zen-orbit {
+  to {
+    --zen-angle: 382deg;
+  }
+}
+@keyframes zen-rise {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes zen-sound {
+  from {
+    transform: scaleY(0.32);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+.zen-conversation,
+.zen-sidebar,
+.zen-prompt {
+  --zen-blue: #4e81ff;
+  --zen-violet: #995cf6;
+  --zen-ice: #39c7fa;
+  --zen-rose: #fe739c;
+  --zen-tint: color-mix(in oklab, var(--zen-blue) 7%, var(--color-background));
+}
+.zen-sidebar {
+  background: linear-gradient(
+    165deg,
+    color-mix(in oklab, var(--zen-blue) 4%, var(--color-background)),
+    var(--color-background) 85%
+  );
+  border-inline-end: 1px solid var(--color-border);
+}
+.zen-sidebar :where(button, [role="button"], [role="tab"]),
+.zen-conversation :where(button, [role="tab"]) {
+  transition:
+    background-color 0.16s ease,
+    color 0.16s ease,
+    box-shadow 0.16s ease,
+    translate 0.16s ease;
+}
+.zen-sidebar
+  :where([aria-selected="true"], [aria-current="page"], [role="tab"][data-state="active"]) {
+  background-color: color-mix(in oklab, var(--zen-blue) 12%, var(--color-input));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--zen-blue) 16%, transparent);
+}
+.zen-conversation:has([data-v4-draft-greeting]) {
+  background:
+    radial-gradient(
+      ellipse 49% 29% at 60% 108%,
+      color-mix(in oklab, var(--zen-violet) 40%, transparent),
+      transparent
+    ),
+    radial-gradient(
+      ellipse 62% 31% at 23% 104%,
+      color-mix(in oklab, var(--zen-blue) 42%, transparent),
+      transparent
+    ),
+    radial-gradient(
+      ellipse 78% 47% at 81% 110%,
+      color-mix(in oklab, var(--zen-ice) 26%, transparent),
+      transparent
+    ),
+    linear-gradient(to bottom, var(--zen-tint), var(--color-background) 55%, var(--zen-tint));
+}
+.zen-conversation [data-v4-draft-greeting] {
+  letter-spacing: -0.025em;
+  font-weight: 600;
+}
+.zen-conversation [data-testid="chat-empty"] {
+  animation: zen-rise 0.38s ease-out both;
+}
+.zen-conversation:has([data-v4-draft-greeting]) .chat-composer-region {
+  background: transparent;
+}
+.zen-conversation [data-testid="composer-workspace-entries"] {
+  background: color-mix(in oklab, var(--color-input) 88%, var(--zen-tint));
+  box-shadow: 0 3px 12px color-mix(in srgb, var(--zen-blue) 6%, transparent);
+  border-radius: 1.2rem;
+}
+.zen-conversation [data-testid="composer-workspace-entries"] button {
+  border-radius: 1rem;
+}
+.zen-conversation [data-testid="composer-workspace-entries"] button[aria-pressed="true"] {
+  background: color-mix(in oklab, var(--zen-blue) 14%, var(--color-input));
+  color: color-mix(in oklab, var(--zen-blue) 62%, var(--color-foreground));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--zen-blue) 16%, transparent);
+}
+.zen-conversation .chat-composer-input-surface {
+  background-color: color-mix(in oklab, var(--color-input) 91%, var(--zen-tint));
+  border-radius: 1rem;
+  box-shadow:
+    0 10px 30px -12px color-mix(in oklab, var(--zen-blue) 25%, transparent),
+    0 2px 5px var(--color-border);
+}
+.zen-prompt {
+  isolation: isolate;
+  caret-color: var(--zen-blue);
+  transition:
+    box-shadow 0.24s ease,
+    background-color 0.2s ease;
+}
+.zen-prompt::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.5px;
+  pointer-events: none;
+  z-index: 2;
+  background: conic-gradient(
+    from var(--zen-angle),
+    var(--zen-ice),
+    var(--zen-blue) 14%,
+    transparent 30%,
+    transparent 39%,
+    var(--zen-violet) 50%,
+    var(--zen-rose) 59%,
+    transparent 72%,
+    transparent 80%,
+    var(--zen-ice)
+  );
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  opacity: 0.65;
+  transition: opacity 0.2s;
+  animation: zen-orbit 8s linear infinite;
+}
+.zen-prompt:focus-within,
+.zen-prompt:has([data-voice="recording"]) {
+  box-shadow:
+    0 0 0 2px color-mix(in oklab, var(--zen-blue) 10%, transparent),
+    0 5px 26px -7px color-mix(in oklab, var(--zen-violet) 36%, transparent);
+}
+.zen-prompt:focus-within::after,
+.zen-prompt:has([data-voice="recording"])::after {
+  opacity: 1;
+}
+.zen-prompt:has([data-voice="recording"])::after {
+  animation-duration: 3s;
+}
+.zen-prompt [data-voice="recording"] {
+  /* 原 danger 变量未定义，白色停止图标在浅色背景上不可见。 */
+  background: color-mix(in oklab, var(--color-destructive) 13%, var(--color-input));
+  color: var(--color-destructive);
+  border-radius: 999px;
+}
+.zen-prompt [data-voice="recording"]:hover {
+  background: color-mix(in oklab, var(--color-destructive) 22%, var(--color-input));
+}
+.zen-prompt button[type="submit"]:enabled {
+  background: linear-gradient(135deg, #3979ee, #6255ec);
+  color: white;
+  border-radius: 999px;
+  box-shadow: 0 2px 7px #4e81ff44;
+}
+.zen-meter {
+  background: linear-gradient(90deg, var(--zen-blue), var(--zen-ice));
+  transition: width 0.12s linear;
+}
+.zen-wave {
+  display: inline-flex;
+  align-items: center;
+  height: 1.2rem;
+  gap: 2px;
+}
+.zen-wave i {
+  width: 3px;
+  height: 100%;
+  background: var(--zen-blue);
+  border-radius: 4px;
+  animation: zen-sound 0.56s ease-in-out infinite alternate;
+}
+.zen-wave i:nth-child(even) {
+  animation-delay: -0.36s;
+  height: 74%;
+}
+.zen-wave i:nth-child(3) {
+  animation-delay: -0.18s;
+  background: var(--zen-violet);
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .zen-prompt button:enabled:hover,
+  .zen-conversation [data-testid="composer-workspace-entries"] button:hover {
+    translate: 0 -1px;
+  }
+  .zen-prompt button:enabled:active {
+    translate: 0 1px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .zen-conversation [data-testid="chat-empty"],
+  .zen-prompt::after,
+  .zen-wave i {
+    animation: none;
+  }
+  .zen-sidebar button,
+  .zen-conversation button,
+  .zen-meter,
+  .zen-prompt,
+  .zen-prompt::after {
+    transition: none;
+  }
+}
+@media (forced-colors: active) {
+  .zen-prompt::after {
+    display: none;
+  }
+}
+
+/* 编辑区域沿整张输入卡提示焦点，避免全局方框压住正文和选区。 */
+@media (forced-colors: none) {
+  .zen-prompt [contenteditable="true"]:focus-visible {
+    outline: none !important;
+  }
+  .zen-prompt:has([contenteditable="true"]:focus-visible) {
+    outline: 2px solid color-mix(in oklab, var(--zen-blue) 78%, var(--color-foreground));
+    outline-offset: 2px;
+  }
+}
+.zen-conversation [data-v4-draft-greeting] {
+  text-wrap: balance;
+}
+.zen-conversation .zen-prompt [aria-pressed="true"] {
+  color: color-mix(in oklab, var(--zen-blue) 58%, var(--color-foreground));
+  background: color-mix(in oklab, var(--zen-blue) 13%, var(--color-input));
+  border-color: color-mix(in oklab, var(--zen-blue) 33%, var(--color-border));
+}
+@container composer (width<30rem) {
+  .zen-conversation [data-testid="composer-workspace-entries"] {
+    width: 100%;
+    gap: 2px;
+  }
+  .zen-conversation [data-testid="composer-workspace-entries"] button {
+    padding-inline: 6px;
+  }
+  .zen-prompt {
+    padding: 10px;
+    gap: 8px;
+  }
+}

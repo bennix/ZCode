@@ -1,3 +1,4 @@
+import { withUploadProgress } from "../network/upload-progress.js";
 import type { TextStreamPart, ToolSet } from "ai";
 import type { Logger, ModelStatusSink, ModelStreamEvent } from "@zcode/contracts";
 import {
@@ -309,7 +310,20 @@ export async function* runStreamText(input: {
         },
         statusPublishOptions(input, admission),
       );
-      const streamResult = input.runtime.streamText(options);
+      const preparedOptions = options;
+      const streamResult = withUploadProgress(
+        async (sentBytes, totalBytes) => {
+          await input.request.statusSink?.publish({
+            ...statusContext,
+            attempt,
+            type: "model_upload_progress",
+            sentBytes,
+            totalBytes,
+            timestamp: new Date().toISOString(),
+          });
+        },
+        () => input.runtime.streamText(preparedOptions),
+      );
       result = streamResult;
       streamIterator = streamResult.fullStream[Symbol.asyncIterator]();
 

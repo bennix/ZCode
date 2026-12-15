@@ -268,6 +268,11 @@ export interface ModelTelemetryMilestoneStatusEvent extends ModelNetworkStatusBa
 }
 
 export type ModelNetworkStatusEvent =
+  | (ModelNetworkStatusBase & {
+      type: "model_upload_progress";
+      sentBytes: number;
+      totalBytes: number;
+    })
   | ModelRequestQueuedStatusEvent
   | ModelRequestAdmittedStatusEvent
   | ModelRequestStartedStatusEvent

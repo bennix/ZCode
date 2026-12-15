@@ -53,6 +53,8 @@ test("ZenMux per-model Responses defaults survive serialization", async () => {
     assert.deepEqual(model.optionSpecs?.reasoningLevel?.values, levels);
     assert.ok(model.optionSpecs?.reasoningLevel?.map?.includes(field), apiType);
     assert.equal(model.properties?.contextWindow, 1_050_000);
+    if (apiType === "openai-responses")
+      assert.equal(model.properties?.inputFormat?.supportsAudio, true);
     assert.equal(model.optionSpecs?.maxOutputTokens?.max, 128_000);
   }
   assert.equal(api.resolveModelApiType("anthropic/claude-opus-5.5"), "openai-chat-completions");

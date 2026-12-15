@@ -1,5 +1,6 @@
 /* oxlint-disable eslint(max-lines) -- 附件采集、分 scope 上传调度和生命周期必须在同一 hook 中原子收口。 */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { mediaKind, prepareAstraMedia } from "@/lib/astraMedia.js";
 import { toast } from "@/components/ui/toast.js";
 import { nanoid } from "nanoid";
 import type { AttachmentRef } from "@zcode/shared/zcode-protocol-v4";
@@ -77,6 +78,7 @@ interface ComposerAttachmentsApi {
   attachments: ComposerAttachmentUploadItem[];
   attachmentError: string | null;
   hasAttachments: boolean;
+  mediaProgress: number | null;
   hasUnreadyAttachments: boolean;
   composerDragKind: "attachment" | "workspace" | null;
   isDraggingOverComposer: boolean;
@@ -102,6 +104,7 @@ interface ComposerAttachmentsApi {
 }
 
 interface UseComposerAttachmentsOptions {
+  astraMedia?: boolean;
   workspacePath: string;
   workspaceIdentity?: string;
   remoteSessionId?: string;
@@ -677,7 +680,17 @@ export function useComposerAttachments(
     [commitScope, enqueueUpload, scopeKey, showAttachmentLimitWarning],
   );
 
-  const addAttachmentFiles = useCallback(
+  const [mediaProgress, setMediaProgress] = useState<number | null>(null);
+  const preparation = useRef<AbortController | null>(null);
+  const astraMedia = options.astraMedia;
+  useEffect(() => {
+    setMediaProgress(null);
+    return () => {
+      preparation.current?.abort();
+      preparation.current = null;
+    };
+  }, [scopeKey, astraMedia]);
+  const addPlainFiles = useCallback(
     (selectedFiles: File[]) => {
       addPreparedAttachments(
         selectedFiles.map((file) => {
@@ -696,6 +709,61 @@ export function useComposerAttachments(
     [addPreparedAttachments, platform],
   );
 
+  const addAttachmentFiles = useCallback(
+    (selectedFiles: File[]) => {
+      if (!astraMedia || !selectedFiles.some(mediaKind)) {
+        addPlainFiles(selectedFiles);
+        return;
+      }
+      if (preparation.current) {
+        setAttachmentError(intl.formatMessage({ id: "chat.media.busy" }));
+        return;
+      }
+      const task = new AbortController();
+      preparation.current = task;
+      setMediaProgress(0);
+      void (async () => {
+        try {
+          const prepared: File[] = [];
+          let silent = false;
+          for (const [index, file] of selectedFiles.entries()) {
+            const result = await prepareAstraMedia(file, task.signal, (fraction) => {
+              if (!task.signal.aborted)
+                setMediaProgress(Math.floor((100 * (index + fraction)) / selectedFiles.length));
+            });
+            if (task.signal.aborted) return;
+            prepared.push(...result.files);
+            silent ||= result.silent;
+            setMediaProgress(Math.floor((100 * (index + 1)) / selectedFiles.length));
+          }
+          // 画面和音轨作为一组选入，避免最后一个名额只容纳画面，静默丢失音轨。
+          if (
+            readComposerAttachmentScope(scopeKey).length + prepared.length >
+            MAX_CHAT_ATTACHMENTS
+          ) {
+            showAttachmentLimitWarning();
+            return;
+          }
+          addPlainFiles(prepared);
+          if (silent) setAttachmentError(intl.formatMessage({ id: "chat.media.silent" }));
+        } catch (error) {
+          if (!task.signal.aborted)
+            setAttachmentError(
+              intl.formatMessage({
+                id: error instanceof RangeError ? "chat.media.limit" : "chat.media.failed",
+              }),
+            );
+        } finally {
+          if (preparation.current === task) {
+            preparation.current = null;
+            setMediaProgress(null);
+          }
+        }
+      })();
+    },
+    [astraMedia, addPlainFiles, intl, scopeKey, showAttachmentLimitWarning],
+  );
+
   const addAttachmentLocalPaths = useCallback(
     (selectedPaths: string[]) => {
       addPreparedAttachments(selectedPaths.map(createChatComposerPathAttachment));
@@ -708,7 +776,7 @@ export function useComposerAttachments(
       showAttachmentLimitWarning();
       return;
     }
-    if (!platform.canSelectFilePath) {
+    if (astraMedia || !platform.canSelectFilePath) {
       attachmentInputRef.current?.click();
       return;
     }
@@ -723,7 +791,7 @@ export function useComposerAttachments(
           ),
         );
       });
-  }, [addAttachmentLocalPaths, intl, platform, scopeKey, showAttachmentLimitWarning]);
+  }, [astraMedia, addAttachmentLocalPaths, intl, platform, scopeKey, showAttachmentLimitWarning]);
 
   const handleAttachmentInputChange = useCallback(
     (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -1067,7 +1135,9 @@ export function useComposerAttachments(
       attachmentError,
       composerDragKind,
       hasAttachments: attachments.length > 0,
-      hasUnreadyAttachments: attachments.some((item) => item.uploadStatus !== "ready"),
+      mediaProgress,
+      hasUnreadyAttachments:
+        mediaProgress !== null || attachments.some((item) => item.uploadStatus !== "ready"),
       isDraggingOverComposer,
       attachmentInputRef,
       openAttachmentPicker,
@@ -1087,6 +1157,7 @@ export function useComposerAttachments(
     }),
     [
       attachmentError,
+      mediaProgress,
       adoptSentAttachments,
       attachments,
       composerDragKind,

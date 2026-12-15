@@ -4695,7 +4695,7 @@ export function SessionPane({
 
       <div
         ref={conversationLayoutContainerRef}
-        className="@container/conversation relative flex min-h-0 flex-1 flex-col"
+        className="zen-conversation @container/conversation relative flex min-h-0 flex-1 flex-col"
       >
         <ConversationShareSelectionScrim
           visible={shareSelectionPanelVisible}

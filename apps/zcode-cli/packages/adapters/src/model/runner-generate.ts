@@ -1,3 +1,4 @@
+import { withUploadProgress } from "../network/upload-progress.js";
 import type { Logger, ModelStatusSink, ModelTextResult } from "@zcode/contracts";
 import {
   ModelErrorCode,
@@ -193,7 +194,20 @@ export async function runGenerateText(input: {
       // 部分非流式 provider/fetch 兼容层收到 AbortSignal 后不会及时 settle
       // generateText promise，导致 runtime 已 Stop，goal verifier 仍要等上游自然返回才收口。
       // adapter 是本地取消契约边界：signal 一旦 abort 就立即拒绝，迟到 provider 结果只丢弃。
-      const pendingResult = input.runtime.generateText(options);
+      const preparedOptions = options;
+      const pendingResult = withUploadProgress(
+        async (sentBytes, totalBytes) => {
+          await input.request.statusSink?.publish({
+            ...statusContext,
+            attempt,
+            type: "model_upload_progress",
+            sentBytes,
+            totalBytes,
+            timestamp: new Date().toISOString(),
+          });
+        },
+        () => input.runtime.generateText(preparedOptions),
+      );
       // options 构造成功不等于 runtime 已接受请求；同步 setup 异常会在调用点直接抛出。
       // 只有 generateText 调用返回 pending promise 后才进入 response 归因边界，避免把本地 setup 记成 provider。
       requestInvocationCompleted = true;

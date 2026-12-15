@@ -1,6 +1,8 @@
 import type { Event } from "@zcode/rpc";
-import { ServiceChannels } from "@zcode/shared";
+import { transcribeZenMux, type DictationResult } from "./zenmuxDictation.js";
+import { ServiceChannels, ZENMUX_BASE_URL, ZENMUX_TEMPLATE_ID } from "@zcode/shared";
 import {
+  isApiKeyAccess,
   type ModelConfigObject,
   type ModelId,
   type ModelSelection,
@@ -28,6 +30,7 @@ export type {
 } from "@zcode/provider";
 
 export interface IProviderSettingsService {
+  transcribeDictation(data: string): Promise<DictationResult>;
   readonly onDidChange: Event<ProviderSettingsView>;
   getView(): Promise<ProviderSettingsView>;
   refresh(reason: string): Promise<ProviderSettingsView>;
@@ -110,9 +113,25 @@ export function createProviderSettingsService(
   facade: ProviderSettingsFacade,
   ensureReady: () => Promise<void> = async () => {},
   testConnectivity?: ProviderSettingsConnectivityTester,
+  send: typeof fetch = fetch,
 ): IProviderSettingsService {
   return {
     onDidChange: toEvent((listener) => facade.onDidChange(listener)),
+    transcribeDictation: async (data) => {
+      await ensureReady();
+      const provider = facade
+        .getView()
+        .providers.find(
+          (p) =>
+            p.enabled &&
+            p.templateId === ZENMUX_TEMPLATE_ID &&
+            p.effectiveConfig.api?.baseUrl?.replace(/\/+$/u, "") === ZENMUX_BASE_URL &&
+            isApiKeyAccess(p.effectiveConfig.access) &&
+            p.effectiveConfig.access.apiKey?.trim(),
+        );
+      const access = provider?.effectiveConfig.access;
+      return transcribeZenMux(data, isApiKeyAccess(access) ? access.apiKey : undefined, send);
+    },
     getView: async () => {
       await ensureReady();
       return facade.getView();

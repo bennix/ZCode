@@ -738,6 +738,8 @@ export default {
     category: "public.app-category.developer-tools",
     artifactName: buildDesktopArtifactName("mac"),
     extendInfo: {
+      NSMicrophoneUsageDescription:
+        "ZenCode uses the microphone for dictation. Recordings are sent to ZenMux for transcription when you stop.",
       NSAppleEventsUsageDescription: `${desktopProductIdentity.productName} needs Apple Events access to coordinate local automation workflows with user-approved desktop apps.`,
     },
     // 预签名脚本走的是原生 codesign，要求完整的 "Developer ID Application: ..." 身份串；

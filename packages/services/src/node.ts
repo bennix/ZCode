@@ -1624,6 +1624,7 @@ export function createLocalServices(options: {
     | Pick<IZCodeAgentService, "testModelConnectivity">
     | undefined;
   const providerRuntime = createProviderRuntimeFromConfigRuntime({
+    dictationFetch: hostApiNetworkTransport.fetch,
     configRuntime: providerConfigRuntime,
     accountSource: accountProviderConfigSource,
     modelSelectionConfiguredDefaultSource,

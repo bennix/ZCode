@@ -143,6 +143,14 @@ export async function serializeChatComposerAttachment(
   const mimeType = normalizeComposerMimeType(
     attachment.mimeType || inferAttachmentMimeType(attachment.filename),
   );
+  if (mimeType === "audio/wav" && attachment.file && !attachment.localPath) {
+    return {
+      kind: "audio",
+      filename: attachment.filename,
+      mimeType,
+      dataBase64: await readAttachmentBase64(attachment),
+    };
+  }
   if (mimeType.startsWith("image/")) {
     if (!attachment.localPath && attachment.sizeBytes > INLINE_IMAGE_ATTACHMENT_MAX_BYTES) {
       // 这里是底层序列化边界，不能直接拼用户可见中文文案；

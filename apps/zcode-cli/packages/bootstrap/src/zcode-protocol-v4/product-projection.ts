@@ -2105,6 +2105,7 @@ export class ProductProjection {
           // 新一轮被接受后，旧错误不再是当前事实（与旧 reducer 同一裁决）。
           lastError: null,
           apiRetry: null,
+          apiUpload: null,
         }),
       });
     }
@@ -2228,6 +2229,7 @@ export class ProductProjection {
             // 旧 V4 reducer 没有消费 ModelNetworkStatus，补投影后若 turn
             // 直接进入终态仍不清理，会让“重新连接中”残留到下一轮。
             apiRetry: null,
+            apiUpload: null,
           },
           pausedGoal,
           heldQueue,
@@ -2327,6 +2329,7 @@ export class ProductProjection {
             },
             // 同 onTurnComplete：终态是重试生命周期的兜底清理边界。
             apiRetry: null,
+            apiUpload: null,
           },
           undefined,
           heldQueue,
@@ -2341,6 +2344,24 @@ export class ProductProjection {
     if (!this.acceptsActiveModelEvent(event)) return [];
     const payload = event.payload as ModelNetworkStatusPayload;
     switch (payload.type) {
+      case "model_upload_progress": {
+        const current = this.snapshot.control.apiUpload;
+        if (!payload.totalBytes || payload.sentBytes < 0 || payload.sentBytes > payload.totalBytes)
+          return [];
+        const percent = Math.floor((payload.sentBytes * 100) / payload.totalBytes);
+        // 无首包的旧请求不得在重试、切换或输出后重新点亮进度。
+        if (payload.sentBytes > 0 && current?.requestId !== payload.requestId) return [];
+        if (current?.requestId === payload.requestId && current.percent >= percent) return [];
+        return [
+          {
+            op: "state.updated",
+            patch: this.controlPatch({
+              apiUpload: { requestId: payload.requestId, percent },
+              apiRetry: null,
+            }),
+          },
+        ];
+      }
       case "model_retry_scheduled": {
         const attempt = positiveInteger(payload.attempt, 1);
         const maxAttempts = Math.max(
@@ -2371,7 +2392,7 @@ export class ProductProjection {
       case "model_request_completed":
         return this.setApiRetry(null);
       case "model_request_failed":
-        return payload.retryable ? [] : this.setApiRetry(null);
+        return this.setApiRetry(payload.retryable ? this.snapshot.control.apiRetry : null);
       case "model_stream_stalled":
       case "model_first_provider_event":
       case "model_first_content":
@@ -2444,20 +2465,21 @@ export class ProductProjection {
   private setApiRetry(apiRetry: ApiRetryState | null): ConversationDelta[] {
     const current = this.snapshot.control.apiRetry;
     if (
-      current === apiRetry ||
-      (current !== null &&
-        apiRetry !== null &&
-        current.attempt === apiRetry.attempt &&
-        current.maxAttempts === apiRetry.maxAttempts &&
-        current.nextRetryAt === apiRetry.nextRetryAt &&
-        current.reasonCode === apiRetry.reasonCode)
+      !this.snapshot.control.apiUpload &&
+      (current === apiRetry ||
+        (current !== null &&
+          apiRetry !== null &&
+          current.attempt === apiRetry.attempt &&
+          current.maxAttempts === apiRetry.maxAttempts &&
+          current.nextRetryAt === apiRetry.nextRetryAt &&
+          current.reasonCode === apiRetry.reasonCode))
     ) {
       return [];
     }
     return [
       {
         op: "state.updated",
-        patch: this.controlPatch({ apiRetry }),
+        patch: this.controlPatch({ apiRetry, apiUpload: null }),
       },
     ];
   }
@@ -4810,6 +4832,7 @@ export class ProductProjection {
             stopTargetKind: otherWorks.length > 0 ? ("mixed" as const) : ("goalVerifier" as const),
             lastError: null,
             apiRetry: null,
+            apiUpload: null,
           },
           verifyingGoal,
         ),

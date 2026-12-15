@@ -137,6 +137,10 @@ export const sessionControlSchema = z.object({
   activeWorks: z.array(activeWorkSummarySchema),
   lastError: sessionErrorInfoSchema.nullable(),
   apiRetry: apiRetryStateSchema.nullable(),
+  apiUpload: z
+    .object({ requestId: z.string(), percent: z.number().int().min(0).max(100) })
+    .nullable()
+    .optional(),
 });
 export type SessionControl = z.infer<typeof sessionControlSchema>;
 

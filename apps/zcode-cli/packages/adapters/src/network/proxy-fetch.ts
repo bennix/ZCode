@@ -1,3 +1,4 @@
+import { directWithProgress, sendProxyBody } from "./upload-progress.js";
 import http from "node:http";
 import https from "node:https";
 import { Readable } from "node:stream";
@@ -27,7 +28,7 @@ interface NormalizedFetchRequest {
 }
 
 export function createNetworkProxyFetch(options: NetworkProxyFetchOptions): NetworkFetch {
-  const directFetch = options.fetch ?? globalThis.fetch.bind(globalThis);
+  const directFetch = directWithProgress(options.fetch ?? globalThis.fetch.bind(globalThis));
   if (!hasNetworkFetchPolicy(options)) {
     return directFetch;
   }
@@ -190,7 +191,7 @@ function fetchWithAgent(
 
     clientRequest.once("error", onRequestError);
     clientRequest.once("close", onRequestClose);
-    clientRequest.end(request.body);
+    sendProxyBody(clientRequest, request.body);
   });
 }
 

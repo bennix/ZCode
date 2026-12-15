@@ -1,3 +1,4 @@
+import { isComposerWave } from "@zcode/shared";
 import { basename, isFileSystemPortError, resolvePath } from "../deps.js";
 import { VIDEO_INPUT_MAX_BYTES } from "@zcode/contracts";
 import type {
@@ -102,6 +103,34 @@ export async function resolveInlineMediaAttachment(
     };
   }
 
+  if (attachment.type === "file" && attachment.mimeType === "audio/wav" && attachment.content) {
+    const dataUrl = attachment.content;
+    const prefix = "data:audio/wav;base64,";
+    const data = dataUrl.slice(prefix.length);
+    // 不能把畸形音轨送入通用文本分支，否则整个 Base64 都会被当成提示词。
+    if (!dataUrl.startsWith(prefix) || !isComposerWave(data))
+      return resolvedPlaceholderAttachment(attachment, placeholder, "attachment_read_failed");
+    const resource = await persistAttachmentDataUrl(dataUrl, index, "audio/wav", options);
+    return {
+      contentBlock: {
+        type: "file",
+        mediaType: "audio/wav",
+        name: attachment.filename,
+        dataUrl,
+        source: {
+          id: "turn-attachment-" + (index + 1),
+          kind: "inline",
+          mimeType: "audio/wav",
+          placeholder,
+          uri: resource.metadata.artifactUri,
+        },
+      },
+      filename: attachment.filename,
+      metadata: { ...resource.metadata, sizeBytes: Buffer.byteLength(data, "base64") },
+      mime: "audio/wav",
+      url: resource.url,
+    };
+  }
   if (attachment.type === "pdf" && attachment.content) {
     const pdfData = parseInlinePdfDataUrl(attachment.content);
     if (!pdfData) {

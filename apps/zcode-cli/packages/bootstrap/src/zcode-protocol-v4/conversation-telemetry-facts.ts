@@ -346,7 +346,11 @@ export class ConversationTelemetryFactNormalizer {
         const payload = event.payload as ModelNetworkStatusPayload;
         // 准入等待的两端不是 provider 请求状态：
         // fact 的 status 枚举不收它们，显式跳过而不是让 schema.parse 抛出。
-        if (payload.type === "model_request_queued" || payload.type === "model_request_admitted") {
+        if (
+          payload.type === "model_upload_progress" ||
+          payload.type === "model_request_queued" ||
+          payload.type === "model_request_admitted"
+        ) {
           return null;
         }
         const modelProvider = String(payload.providerId);

@@ -31,7 +31,12 @@ export function projectMessagesForInputFormat(
   messages: ModelInputMessage[],
   inputFormat: ModelInputFormat,
 ): MediaCapabilityProjection {
-  if (inputFormat.supportsImage && inputFormat.supportsPdf && inputFormat.supportsVideo) {
+  if (
+    inputFormat.supportsImage &&
+    inputFormat.supportsPdf &&
+    inputFormat.supportsVideo &&
+    inputFormat.supportsAudio
+  ) {
     return {
       messages,
       omittedImageCount: 0,

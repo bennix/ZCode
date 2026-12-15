@@ -59,6 +59,7 @@ import {
   ClipboardPenLineIcon,
   InfoIcon,
   RotateCcwIcon,
+  MicIcon,
   SquareIcon,
   XIcon,
 } from "lucide-react";
@@ -143,6 +144,8 @@ import {
 import { isAppleKeyboardPlatform } from "@/lib/keyboardShortcuts.js";
 import { usePrimaryFollowupModifier } from "@/v4/composer/usePrimaryFollowupModifier.js";
 import { consumeV4ComposerDraftWorkspaceTransferRequest } from "@/v4/composer/composerDraftWorkspaceTransfer.js";
+import { ComposerMcp } from "./composer/ComposerMcp.js";
+import { useDictation } from "@/hooks/useDictation.js";
 import { useComposerAttachments } from "@/v4/composer/useComposerAttachments.js";
 import type { ConversationDropTargetController } from "@/v4/composer/conversationDropTarget.js";
 import { CodeCommentAttachmentChip } from "@/v4/composer/CodeCommentAttachmentChip.js";
@@ -637,7 +640,30 @@ function ConversationComposerImpl({
   );
 
   // ── 附件全链路（选择/粘贴/拖拽/画板/预传/门禁）──
+  const appendPlainText = useCallback(
+    (value: string) => inputApiRef.current?.appendPlainText?.(value),
+    [],
+  );
+  const voice = useDictation(
+    configPickerScopeKey + "\0" + (remoteSessionId ?? ""),
+    !disabled &&
+      listenAddToChatEvents &&
+      !workcoderOpen &&
+      !knowledgeOpen &&
+      !probesOpen &&
+      blockingRequestId === null,
+    appendPlainText,
+  );
+  const voiceBusy = voice.state !== "idle";
+  const selected = draftConfig?.modelSelection;
+  const astraMedia =
+    selected?.modelId === "openai/gpt-6.3-astra" &&
+    (selected.providerId === "zenmux" ||
+      modelSelectionView?.providers.some(
+        (p) => p.providerId === selected.providerId && p.templateId === "zenmux",
+      ));
   const attachmentsApi = useComposerAttachments({
+    astraMedia,
     workspacePath,
     workspaceIdentity,
     remoteSessionId,
@@ -1162,7 +1188,36 @@ function ConversationComposerImpl({
   // V4 重构时把 guide 当成“不可提交”状态，导致按钮和 Enter 同时失效；
   // guide 是 CLI 已授权的 busy 输入路由，是否最终 steer 或回退 queue 由命令层裁决。
   const routingAllowsSend = draftMode || (snapshot !== null && mode !== "reject");
-  const attachmentsReady = !attachmentsApi.hasUnreadyAttachments;
+  const preparing = attachmentsApi.mediaProgress;
+  const uploading = attachmentsApi.attachments.some((item) =>
+    ["uploading", "committing", "queued"].includes(item.uploadStatus),
+  );
+  const uploadSize = attachmentsApi.attachments.reduce((n, a) => n + Math.max(a.sizeBytes, 1), 0);
+  const filesPercent = uploading
+    ? Math.min(
+        99,
+        Math.floor(
+          attachmentsApi.attachments.reduce(
+            (n, a) =>
+              n + Math.max(a.sizeBytes, 1) * (a.uploadStatus === "ready" ? 100 : a.uploadProgress),
+            0,
+          ) / uploadSize,
+        ),
+      )
+    : null;
+  const requestPercent = snapshot?.control.apiUpload?.percent;
+  const percent = preparing ?? filesPercent ?? requestPercent;
+  const progressLabel = intl.formatMessage({
+    id:
+      preparing !== null
+        ? "chat.media.preparing"
+        : filesPercent !== null
+          ? "chat.media.upload"
+          : requestPercent === 100
+            ? "chat.media.waiting"
+            : "chat.media.sending",
+  });
+  const attachmentsReady = !voiceBusy && !attachmentsApi.hasUnreadyAttachments;
   const canSend =
     !disabled &&
     !pending &&
@@ -1184,6 +1239,7 @@ function ConversationComposerImpl({
       existingTelemetrySeed?: ConversationPromptTelemetrySeed,
       requestedDelivery?: "startNow" | "queue" | "guide",
     ) => {
+      if (voiceBusy) return;
       const trimmed = textRef.current.trim();
       const submittedQueueItemIds =
         snapshotRef.current?.queue.items.map((item) => item.queueItemId) ?? [];
@@ -1490,6 +1546,7 @@ function ConversationComposerImpl({
       getCodeCommentContexts,
       telemetryDraftConfig,
       modelSelectionView,
+      voiceBusy,
       onSendText,
       pendingShareContext,
       provider,
@@ -1684,7 +1741,9 @@ function ConversationComposerImpl({
 
   const attachmentAction = useMemo(
     () => ({
-      label: intl.formatMessage({ id: "chat.composer.attachment" }),
+      label: intl.formatMessage({
+        id: astraMedia ? "chat.media.attach" : "chat.composer.attachment",
+      }),
       menuItemTestId: TID_CHAT_ATTACHMENT_MENU_ITEM,
       onSelect: () =>
         runUserAction({
@@ -1699,7 +1758,7 @@ function ConversationComposerImpl({
         }),
       testId: TID_CHAT_ATTACHMENT_BUTTON,
     }),
-    [intl, attachmentsApi.openAttachmentPicker],
+    [astraMedia, intl, attachmentsApi.openAttachmentPicker],
   );
 
   // ── 附件预览网格 ──
@@ -2104,6 +2163,31 @@ function ConversationComposerImpl({
             onSendCompressionCommand={onSendCompressionCommand}
           />
         </span>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-md"
+          data-testid="composer-mic"
+          data-voice={voice.state}
+          disabled={
+            disabled || pending || voice.state === "asking" || voice.state === "transcribing"
+          }
+          title={intl.formatMessage({
+            id: voice.state === "recording" ? "chat.voice.stop" : "chat.voice.start",
+          })}
+          aria-label={intl.formatMessage({
+            id: voice.state === "recording" ? "chat.voice.stop" : "chat.voice.start",
+          })}
+          onClick={voice.state === "recording" ? voice.stop : voice.start}
+        >
+          {voice.state === "recording" ? (
+            <SquareIcon className="size-4 fill-current" />
+          ) : voiceBusy ? (
+            <Spinner className="size-4" />
+          ) : (
+            <MicIcon className="size-4" />
+          )}
+        </Button>
         {showStopControl ? (
           <ControlHintTooltip title={stopTooltipTitle} shortcut="Esc">
             <Button
@@ -2143,6 +2227,9 @@ function ConversationComposerImpl({
     ),
     [
       canSend,
+      voice,
+      voiceBusy,
+      intl,
       activeConfigPicker,
       composerPhase,
       composerUsage,
@@ -2321,6 +2408,18 @@ function ConversationComposerImpl({
         >
           {intl.formatMessage({ id: "chat.probes.title" })}
         </Button>
+        {navigation.entry === "conversation" &&
+          !disabled &&
+          listenAddToChatEvents &&
+          blockingRequestId === null && (
+            <ComposerMcp
+              key={configPickerScopeKey + "\0" + (remoteSessionId ?? "")}
+              workspacePath={workspacePath}
+              workspaceIdentity={workspaceIdentity}
+              remoteSessionId={remoteSessionId}
+              insert={appendPlainText}
+            />
+          )}
       </nav>
       {/* 旧 ChatViewComposer 同款隐藏 file input（web/无 native picker 平台回退）。 */}
       <input
@@ -2402,6 +2501,76 @@ function ConversationComposerImpl({
             })}
           </div>
         ) : null}
+        {(voiceBusy || voice.error) && (
+          <div className="flex flex-wrap items-center gap-2 px-3 py-2 text-ui-sm text-foreground">
+            <span
+              role={voice.state === "recording" ? "timer" : "status"}
+              className="flex min-w-0 flex-auto items-center gap-2 tabular-nums"
+            >
+              {voice.state === "recording" && (
+                <span className="zen-wave" aria-hidden="true">
+                  <i />
+                  <i />
+                  <i />
+                  <i />
+                  <i />
+                </span>
+              )}
+              {intl.formatMessage(
+                { id: "chat.voice." + (voice.error ?? voice.state) },
+                { seconds: voice.seconds },
+              )}
+            </span>
+            {voice.state === "recording" ? (
+              <div className="ml-auto flex items-center gap-1">
+                <Button type="button" data-testid="stop-voice" onClick={voice.stop}>
+                  <SquareIcon className="size-3 fill-current" aria-hidden="true" />
+                  {intl.formatMessage({ id: "chat.voice.stop" })}
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  data-testid="cancel-voice"
+                  onClick={voice.cancel}
+                  title={intl.formatMessage({ id: "chat.voice.discard" })}
+                  aria-label={intl.formatMessage({ id: "chat.voice.discard" })}
+                >
+                  {intl.formatMessage({ id: "common.cancel" })}
+                </Button>
+              </div>
+            ) : (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                data-testid="cancel-voice"
+                onClick={voice.cancel}
+                aria-label={intl.formatMessage({ id: "chat.voice.cancel" })}
+              >
+                <XIcon className="size-4" />
+              </Button>
+            )}
+          </div>
+        )}
+        {percent != null && (
+          <div
+            className="flex items-center gap-3 px-4 py-2 text-ui-sm text-foreground-subtle"
+            data-testid="composer-progress"
+          >
+            <span>{progressLabel}</span>
+            <div
+              className="h-1 min-w-4 flex-1 overflow-hidden rounded-full bg-border"
+              role="progressbar"
+              aria-label={progressLabel}
+              aria-valuenow={percent}
+              aria-valuemin={0}
+              aria-valuemax={100}
+            >
+              <div className="zen-meter h-full rounded-full" style={{ width: percent + "%" }} />
+            </div>
+            <span className="tabular-nums">{percent}%</span>
+          </div>
+        )}
         <ChatPromptEditor
           remoteSessionId={remoteSessionId}
           workspacePath={workspacePath}

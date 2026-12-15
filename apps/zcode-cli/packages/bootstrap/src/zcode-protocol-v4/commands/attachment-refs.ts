@@ -80,6 +80,9 @@ async function mapAttachmentRef(app: ZCodeApp, ref: AttachmentRef): Promise<Turn
     // video URI ref：与图片同构——content 携带 artifact URI，模型请求阶段读回 data URL。
     return { content: ref.ref, path: ref.fileName, type: "video", ...displayMeta };
   }
+  // 音频和 PDF 一样是二进制，不能走普通文件的 UTF-8 解码路径。
+  if (ref.mime === "audio/wav")
+    return { content: ref.ref, path: ref.fileName, type: "file", ...displayMeta };
   if (isPdfRef(ref)) {
     // PDF URI ref 必须保留 durable URI，交给 core 读取 data URL；不能按 UTF-8 文本解码。
     return { content: ref.ref, path: ref.fileName, type: "pdf", ...displayMeta };

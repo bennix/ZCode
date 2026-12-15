@@ -4,11 +4,16 @@ import {
   type ModelMessageContentBlock,
 } from "./index.js";
 
-export type UnsupportedModelInputMediaKind = "image input" | "PDF input" | "video input";
+export type UnsupportedModelInputMediaKind =
+  | "image input"
+  | "PDF input"
+  | "video input"
+  | "audio input";
 
 export function isProviderVisibleModelInputMediaBlock(block: ModelMessageContentBlock): boolean {
   return (
     block.type === "image" ||
+    (block.type === "file" && block.mediaType === "audio/wav" && !!block.dataUrl) ||
     isProviderVisiblePdfModelInputBlock(block) ||
     isProviderVisibleVideoModelInputBlock(block)
   );
@@ -37,6 +42,8 @@ export function getUnsupportedModelInputMediaKind(
   block: ModelMessageContentBlock,
   inputFormat: ModelInputFormat,
 ): UnsupportedModelInputMediaKind | undefined {
+  if (block.type === "file" && block.mediaType === "audio/wav" && !inputFormat.supportsAudio)
+    return "audio input";
   if (block.type === "image" && !inputFormat.supportsImage) {
     return "image input";
   }

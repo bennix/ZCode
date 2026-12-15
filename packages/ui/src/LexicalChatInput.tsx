@@ -85,6 +85,7 @@ export interface LexicalChatInputHandle {
   prependMentionIfMissing: (mention: ComposerMentionPrefill) => boolean;
   setMention: (mention: ComposerMentionPrefill, trailingText?: string) => void;
   insertMention: (mention: ComposerMentionPrefill, selectionState?: EditorState) => void;
+  appendPlainText?: (text: string) => void;
   setText: (text: string) => void;
   setTextWithPluginMentions: (text: string) => void;
   setEditorStateJson: (editorStateJson: string) => void;
@@ -1261,6 +1262,18 @@ function EditorApiPlugin({
       prependMentionIfMissing: (mention) => prependEditorMentionIfMissing(editor, mention),
       setMention: (mention, trailingText) =>
         replaceEditorWithMention(editor, mention, trailingText),
+      // 不重建整个编辑器，避免转写期间输入的内容或已有 mention 被覆盖。
+      appendPlainText: (value: string) => {
+        editor.update(
+          () => {
+            const root = $getRoot();
+            const selection = root.selectEnd();
+            selection.insertRawText((root.getTextContent().trim() ? " " : "") + value);
+          },
+          { discrete: true },
+        );
+        editor.focus();
+      },
       setText: (text: string) => replaceEditorText(editor, text),
       setTextWithPluginMentions: (text: string) =>
         replaceEditorTextWithPluginMentions(editor, text),

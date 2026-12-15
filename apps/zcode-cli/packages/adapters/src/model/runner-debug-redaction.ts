@@ -74,5 +74,9 @@ function readDataUrlMimeType(dataUrl: string): string {
 function isImageOrVideoMimeType(mimeType: string | undefined): boolean {
   // MIME type 大小写不敏感，直接比较会让非规范大小写绕过日志脱敏。
   const normalized = mimeType?.trim().toLowerCase();
-  return normalized?.startsWith("image/") === true || normalized?.startsWith("video/") === true;
+  return (
+    normalized?.startsWith("audio/") === true ||
+    normalized?.startsWith("image/") === true ||
+    normalized?.startsWith("video/") === true
+  );
 }

@@ -1,3 +1,4 @@
+import { projectMcpToolMenu } from "./mcp-tool-menu.js";
 import { createConfig, resolvePath } from "@zcode/adapters/config";
 import type { Logger, McpConnectionSnapshot, McpPort, McpServerStatus } from "@zcode/contracts";
 import {
@@ -74,6 +75,7 @@ export async function listMcpServers(
   // 产品决定 workspace MCP 开箱即用：project 作用域 MCP 默认 trusted，并自动连接。
   const untrustedProjectMcpServers = new Set<string>();
   const mcpPort = context.deps.mcpPort;
+  let connection: McpConnectionSnapshot | undefined;
   if (mcpPort) {
     if (params.mode === "status") {
       // OAuth 轮询只需要读取当前运行态。传入 pending 子集会落到
@@ -120,14 +122,18 @@ export async function listMcpServers(
       });
     }
 
-    await connectPromise;
+    connection = await connectPromise;
   }
   const statuses = await listMcpServerStatuses(
     mcpPort,
     configuredMcpServers,
     untrustedProjectMcpServers,
   );
-  return zcodeMcpListResultSchema.parse({ statuses });
+  return zcodeMcpListResultSchema.parse({
+    statuses: connection
+      ? projectMcpToolMenu(statuses, configuredMcpServers, connection.tools)
+      : statuses,
+  });
 }
 
 async function waitForOAuthAuthorizationSnapshot(
