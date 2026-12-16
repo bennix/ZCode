@@ -284,6 +284,7 @@ async function sendText(
       // promotion lease 本身属于 Core busy authority；若不声明 requireIdle，
       // 抢占完成后的 startNow 会先落 deferred queue，待 lease 释放后再被自动 drain。
       ...(forceStartNow ? { requireIdle: true } : {}),
+      ...(payload.liveTarget ? { liveTarget: payload.liveTarget } : {}),
     });
   } finally {
     releaseForegroundPromotionLease();
@@ -298,6 +299,9 @@ async function sendText(
   return {
     type: "inputAccepted",
     delivery: "startNow",
+    ...(started.admission.kind === "started_turn" && started.admission.foregroundExecutionId
+      ? { foregroundExecutionId: started.admission.foregroundExecutionId }
+      : {}),
     inputId: envelope.commandId,
   };
 }

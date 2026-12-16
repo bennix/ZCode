@@ -60,17 +60,15 @@ export function CodingPlanStatusActions({
 export function CodingPlanUpgradeAction({
   loginLoading,
   upgradePlansVisible,
-  actionLabelId = "settings.modelProvider.codingPlan.upgrade",
   onUpgradePlansVisibleChange,
 }: {
   loginLoading?: boolean;
   upgradePlansVisible: boolean;
-  actionLabelId?: string;
   onUpgradePlansVisibleChange: (visible: boolean) => void;
 }) {
   const { intl } = useZCodeIntl();
 
-  // 开源版不享受额度活动权益，升级入口只展示操作，不附带优惠徽标或规则说明。
+  // 开源版不享受额度活动权益，续期入口只展示操作，不附带优惠徽标或规则说明。
   return (
     <CodingPlanEntryButton
       bypassGate={upgradePlansVisible}
@@ -93,7 +91,9 @@ export function CodingPlanUpgradeAction({
         <RocketIcon className="size-3.5" />
       )}
       {intl.formatMessage({
-        id: upgradePlansVisible ? "settings.modelProvider.codingPlan.cancelUpgrade" : actionLabelId,
+        id: upgradePlansVisible
+          ? "settings.modelProvider.codingPlan.cancelUpgrade"
+          : "settings.modelProvider.codingPlan.renew",
       })}
     </CodingPlanEntryButton>
   );

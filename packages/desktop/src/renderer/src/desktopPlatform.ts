@@ -157,6 +157,16 @@ export function createDesktopPlatform(options: {
     skipUpdateVersion: (version) => window.zcode.skipUpdateVersion?.(version) ?? Promise.resolve(),
     quitAndInstallUpdate: () => window.zcode.quitAndInstallUpdate(),
     getInstalledEditors: () => window.zcode.getInstalledEditors(),
+    openGuidanceStream: (request) =>
+      window.zcode.openGuidanceStream?.(request) ?? Promise.resolve(false),
+    sendGuidanceStream: (packet) => window.zcode.sendGuidanceStream?.(packet),
+    onGuidanceStream: (listener) => window.zcode.onGuidanceStream?.(listener) ?? (() => {}),
+    setGuidanceWindow: (request) =>
+      window.zcode.setGuidanceWindow?.(request) ?? Promise.resolve(false),
+    listGuidanceWindows: () => window.zcode.listGuidanceWindows?.() ?? Promise.resolve([]),
+    claimGuidanceStop: (id) => window.zcode.claimGuidanceStop?.(id) ?? Promise.resolve(false),
+    releaseGuidanceStop: (id) => window.zcode.releaseGuidanceStop?.(id),
+    onGuidanceStop: (listener) => window.zcode.onGuidanceStop?.(listener) ?? (() => {}),
     listComputerApplications: () => {
       if (!window.zcode.listComputerApplications)
         return Promise.reject(new Error("Application discovery unavailable"));

@@ -272,7 +272,6 @@ export function useV4SessionQuotaBanner(params: {
     markShown,
     takesOverError,
     upgradeProviderId:
-      terminalPlan || !shouldOfferQuotaBannerUpgrade(state.kind) ? null : upgradeProviderId,
-    upgradeActionLabelId: maxPlan ? "chat.quota.action.renew" : "chat.quota.action.upgrade",
+      !maxPlan || terminalPlan || !shouldOfferQuotaBannerUpgrade(state.kind) ? null : upgradeProviderId,
   } as const;
 }

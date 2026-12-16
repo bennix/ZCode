@@ -407,6 +407,21 @@ export interface EmbeddedBrowserDataClearResult {
   error?: string;
 }
 
+export interface GuidanceStreamRequest {
+  id: string;
+  provider: "gemini" | "openai";
+  model: string;
+  key: string;
+}
+export type GuidanceStreamEvent =
+  | { id: string; type: "open" | "closed" }
+  | { id: string; type: "message"; data: string };
+
+export interface GuidanceWindowRequest {
+  id: string;
+  mode: "setup" | "preview" | "active" | "restore";
+}
+
 export interface WindowControlsOverlayMetrics {
   leftPaddingPx?: number;
   rightPaddingPx?: number;
@@ -652,6 +667,16 @@ export interface IPlatformService {
 
   /** 打开外部 URL（用于 OAuth 跳转浏览器） */
   openExternal(url: string): void;
+
+  /** 仅限本机桌面。只列窗口，不取画面。急停绑定一次预览的随机 id。 */
+  openGuidanceStream?(request: GuidanceStreamRequest): Promise<boolean>;
+  sendGuidanceStream?(packet: { id: string; data: string }): void;
+  onGuidanceStream?(listener: (event: GuidanceStreamEvent) => void): () => void;
+  setGuidanceWindow?(request: GuidanceWindowRequest): Promise<boolean>;
+  listGuidanceWindows?(): Promise<Array<{ id: string; name: string }>>;
+  claimGuidanceStop?(id: string): Promise<boolean>;
+  releaseGuidanceStop?(id: string): void;
+  onGuidanceStop?(listener: (id: string) => void): () => void;
 
   /** 显式打开应用选择器时只读发现本机应用；不授予控制权限。 */
   listComputerApplications?(): Promise<ComputerApplicationContext[]>;

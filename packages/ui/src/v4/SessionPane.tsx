@@ -22,7 +22,6 @@ import {
 } from "react";
 import { Hand } from "lucide-react";
 import {
-  BUILTIN_MODEL_PROVIDER_IDS,
   buildCustomSupplierKey,
   TID_CHAT_EMPTY,
   TID_V4_SESSION_PANE,
@@ -126,6 +125,7 @@ import {
   type ConversationComposerSendResult,
 } from "@/v4/ConversationComposer.js";
 import type { ConversationDropTargetController } from "@/v4/composer/conversationDropTarget.js";
+import { liveRoute } from "@/lib/liveGuidance.js";
 import { shouldIgnoreEscapeForStopGeneration } from "@/v4/composer/escapeStop.js";
 import { ConversationDraftEmptyState } from "@/v4/ConversationDraftEmptyState.js";
 import { ConversationDraftSuggestedPromptsContainer } from "@/v4/ConversationDraftSuggestedPromptsContainer.js";
@@ -2544,6 +2544,11 @@ export function SessionPane({
       options: ConversationComposerSendOptions | undefined,
       createSourceAtSend: SessionCreateSource,
     ) => {
+      // 等待配置屏障或模型建议时，用户可能已经急停或切换执行。旧引导不得变成新任务。
+      const live = options?.liveGuidance;
+      const expired = () =>
+        live && (live.signal.aborted || liveRoute(snapshotRef.current, sessionId) !== live.route);
+      if (expired()) return "blocked" as const;
       let onAcceptedSelection: (() => void) | undefined;
       const dispatchSubmissionCommand = async (...args: Parameters<typeof dispatchCommand>) => {
         const ack = await dispatchCommand(...args);
@@ -2895,6 +2900,7 @@ export function SessionPane({
         );
         return;
       }
+      if (expired()) return "blocked" as const;
       // 附件 ref 已在 composer 预传状态机中收口。
       const ack = await dispatchSubmissionCommand(
         "sendText",
@@ -2903,6 +2909,7 @@ export function SessionPane({
           ...submission,
           ...(dispatchExecution ? { modelExecution: dispatchExecution } : {}),
           ...(readyAttachments.length > 0 ? { attachments: readyAttachments } : {}),
+          ...(live ? { liveTarget: live.target } : {}),
           ...(options?.requestedDelivery
             ? {
                 // 立即发送曾先投影 QueueItem，再等待二次
@@ -2925,6 +2932,15 @@ export function SessionPane({
       }
       if (ack.status !== "accepted") {
         throw new Error(ack.reasonCode ?? "sendText 被拒绝");
+      }
+      if (live && ack.result?.type === "inputAccepted" && ack.result.foregroundExecutionId) {
+        // ACK 可早于运行中投影。急停只使用这个回执对应的执行 id，不误停后来的任务。
+        const expectedForegroundExecutionId = ack.result.foregroundExecutionId;
+        live.onStarted(() => {
+          void dispatchCommand("stop", { expectedForegroundExecutionId }, sessionId).catch(() =>
+            logger.warn("[v4-pane] 实时协作急停未获确认"),
+          );
+        }, ack.result.inputId);
       }
       if (heldQueueDisposition === "clearQueueAndSend") {
         settleCurrentQueueInputs(sessionId);
@@ -4057,19 +4073,11 @@ export function SessionPane({
     setPendingSettingsSectionIntent("modelProvider");
     openSettingsTab();
   }, [openSettingsTab]);
-  const handleOpenModelUpgrade = useCallback(() => {
-    if (!codingPlanUpgradeDialog) return;
-    const providerId =
-      sharedSettings?.providerFamilyDomain === "bigmodel"
-        ? BUILTIN_MODEL_PROVIDER_IDS.bigmodelIndividualCodingPlan
-        : BUILTIN_MODEL_PROVIDER_IDS.zaiIndividualCodingPlan;
-    codingPlanUpgradeDialog.openCodingPlanUpgrade({ providerId });
-  }, [codingPlanUpgradeDialog, sharedSettings?.providerFamilyDomain]);
   const handleOpenQuotaUpgrade = useCallback(() => {
     const providerId = quotaBanner.upgradeProviderId;
     if (!providerId || !codingPlanUpgradeDialog) return;
     const eventText = intl.formatMessage({
-      id: quotaBanner.upgradeActionLabelId,
+      id: "chat.quota.action.renew",
     });
     // 横幅只建立漏斗上下文；coding_plan_upgrade_ck 仍由真实购买面板打开后统一上报。
     codingPlanUpgradeDialog.openCodingPlanUpgrade({
@@ -4089,7 +4097,6 @@ export function SessionPane({
   }, [
     codingPlanUpgradeDialog,
     intl,
-    quotaBanner.upgradeActionLabelId,
     quotaBanner.upgradeProviderId,
   ]);
 
@@ -4434,6 +4441,27 @@ export function SessionPane({
 
   // subagent 右侧 child tab 是观察视图；复用普通 SessionPane 时
   // 若仍创建 composer，会让用户误以为可以直接向 child session 继续输入。
+  // 切换草稿到已绑定会话时 Composer 可能重挂载。只交接一次面板打开意图，绝不交接采集权限。
+  const [voiceSetup, setVoiceSetup] = useState<{ workspaceKey: string; sessionId: string } | null>(
+    null,
+  );
+  const openVoiceSetup =
+    !!voiceSetup &&
+    voiceSetup.workspaceKey === workspaceKey &&
+    voiceSetup.sessionId === sessionId &&
+    !connecting &&
+    focused &&
+    !remoteSessionId;
+  useEffect(() => {
+    if (
+      voiceSetup &&
+      (!focused ||
+        remoteSessionId ||
+        voiceSetup.workspaceKey !== workspaceKey ||
+        (sessionId && (sessionId !== voiceSetup.sessionId || !connecting)))
+    )
+      setVoiceSetup(null);
+  }, [voiceSetup, workspaceKey, sessionId, connecting, focused, remoteSessionId]);
   const composerNode = readOnly ? null : (
     <ConversationComposer
       key="conversation-composer"
@@ -4443,6 +4471,25 @@ export function SessionPane({
       // 草稿 taskId 仍为 null，但 prewarm 已经拥有独立 AgentRuntime。
       // 只给 Skill catalog 下发 effective id，避免 UI 扫到 prewarm runtime 尚未加载的新 Skill。
       skillCatalogSessionId={effectiveSessionId}
+      openVoiceSetup={openVoiceSetup}
+      onOpenVoiceTask={
+        !sessionId &&
+        onSessionCreated &&
+        prewarmBinding &&
+        snapshot?.sessionId === prewarmBinding.sessionId
+          ? () => {
+              // 语音执行必须先绑定确定任务。复用当前草稿的空会话，避免发送占位消息或重复创建运行时。
+              const binding = prewarmBindingRef.current;
+              if (!binding || binding !== prewarmBinding || !binding.beginPromotion()) return;
+              binding.promote();
+              const grouped = useZCodeSessionStore
+                .getState()
+                .getWorkspaceState(workspacePath, workspaceIdentity).groupedDraftTask;
+              setVoiceSetup({ workspaceKey, sessionId: binding.sessionId });
+              handleDraftSessionCreated(binding.sessionId, grouped);
+            }
+          : undefined
+      }
       draftMode={isDraft}
       draftConfig={draftConfig}
       composerDraft={composerDraft}
@@ -4498,7 +4545,6 @@ export function SessionPane({
       error={composerError}
       onDismissError={handleDismissComposerError}
       onOpenModelSettings={handleOpenModelSettings}
-      onOpenModelUpgrade={handleOpenModelUpgrade}
       onOpenCodeViewer={onOpenCodeViewer}
       suppressGoalCommands={selectionSideChat}
       appSlashCommands={appSlashCommands}
@@ -4568,7 +4614,6 @@ export function SessionPane({
         <ConversationQuotaBanner
           state={quotaBanner.state}
           onShown={quotaBanner.markShown}
-          upgradeActionLabelId={quotaBanner.upgradeActionLabelId}
           onUpgrade={
             quotaBanner.upgradeProviderId && codingPlanUpgradeDialog
               ? handleOpenQuotaUpgrade

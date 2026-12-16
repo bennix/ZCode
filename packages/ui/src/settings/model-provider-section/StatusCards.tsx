@@ -315,8 +315,8 @@ export function CodingPlanStatusPanel({
     ? formatQuotaModelDisplayName(rawPlanLevel)
     : normalizedPlanLevel;
   const canUpgrade =
-    // Max 已是最高档但仍需要续期入口，不能因为不可升级就隐藏按钮。
-    upgradeActionVisible && isPurchased && !isChecking && !isUnsupported;
+    // 只保留现有 Max 套餐的续期操作。
+    isMaxPlanLevel && upgradeActionVisible && isPurchased && !isChecking && !isUnsupported;
   const canManageCodingPlan =
     !isDisconnected &&
     !isChecking &&
@@ -368,20 +368,13 @@ export function CodingPlanStatusPanel({
     <CodingPlanUpgradeAction
       loginLoading={effectiveViewState.loginLoading}
       upgradePlansVisible={upgradePlansVisible}
-      actionLabelId={
-        isMaxPlanLevel
-          ? "settings.modelProvider.codingPlan.renew"
-          : "settings.modelProvider.codingPlan.upgrade"
-      }
       onUpgradePlansVisibleChange={(visible) => {
         if (visible) {
           openUpgradePlans(
             purchaseInitialAudience,
             createSettingPlanCardFunnelContext(
               intl.formatMessage({
-                id: isMaxPlanLevel
-                  ? "settings.modelProvider.codingPlan.renew"
-                  : "settings.modelProvider.codingPlan.upgrade",
+                id: "settings.modelProvider.codingPlan.renew",
               }),
             ),
           );
@@ -537,7 +530,7 @@ export function CodingPlanStatusPanel({
       {intl.formatMessage({ id: loginButtonId }, { provider: providerName })}
     </Button>
   ) : upgradeAction ? (
-    // 升级是 Plan Card 的主操作，和连接入口同属卡片级 action。
+    // 续期是 Plan Card 的主操作，和连接入口同属卡片级 action。
     // 放在标题旁会随标题换行抖动；放到右侧并使用同尺寸按钮，层级和位置都更稳定。
     upgradeAction
   ) : buyAction ? (

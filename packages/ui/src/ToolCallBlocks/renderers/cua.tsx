@@ -25,7 +25,7 @@ import {
   buildCuaScreenshotDetails,
   type CuaScreenshotDetails,
 } from "@/ToolCallBlocks/renderers/cuaScreenshotDetails.js";
-import { CUA_TOOL_SUMMARY_IDS } from "@/ToolCallBlocks/renderers/cuaSummaryMessages.js";
+import { CUA_TOOL_SUMMARY_IDS, readCuaToolName } from "@/ToolCallBlocks/renderers/cuaSummaryMessages.js";
 import type { ToolCallBlockRenderContext } from "@/ToolCallBlocks/shared.js";
 import { readToolResultDisplay } from "@/ToolCallBlocks/toolResultDisplay.js";
 
@@ -43,23 +43,6 @@ function readText(record: Record<string, unknown> | null, key: string): string |
 function readNumber(record: Record<string, unknown> | null, key: string): number | null {
   const value = record?.[key];
   return typeof value === "number" && Number.isFinite(value) ? value : null;
-}
-
-function normalizeCuaToolName(value: string | null | undefined): string {
-  return value?.trim().toLowerCase().replace(/-/g, "_") ?? "";
-}
-
-function readCuaToolName(value: string | null | undefined): string | null {
-  const normalized = normalizeCuaToolName(value);
-  // cua server key 段为 computer_use（feat）或 plugin namespace 里的 computer_use（main v3.5.3）。
-  if (!normalized.includes("computer_use")) return null;
-  // action = 最后一个 "__" 之后的段。兼容两种命名：
-  //   feat:        mcp__computer_use__<action>
-  //   main namesp: mcp__plugin_zcode_cua_computer_use__<action>
-  // 都取尾部 <action>（get_app_state / left_click / type ...）。
-  const lastSep = normalized.lastIndexOf("__");
-  const shortName = lastSep >= 0 ? normalized.slice(lastSep + 2) : normalized;
-  return /^[a-z0-9_]+$/u.test(shortName) ? shortName : null;
 }
 
 function readRawToolName(raw: unknown): string | null {

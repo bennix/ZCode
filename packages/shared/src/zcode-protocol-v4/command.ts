@@ -8,7 +8,7 @@ import { attachmentRefSchema } from "./attachment-ref.js";
 import { v4ConversationFileRewindPreviewResultSchema } from "./transport.js";
 import { modelSelectionSchema } from "../model-selection.js";
 import { modelExecutionSchema } from "../model-execution.js";
-import { submissionModeSchema } from "./submission.js";
+import { submissionModeSchema, validLiveDelivery } from "./submission.js";
 import { zcodeAutomationBotDeliveryTargetSchema } from "../bots.js";
 import {
   amendWorkflowRunSettingsPayloadSchema,
@@ -21,6 +21,7 @@ import {
   requestWorkspaceHookReviewTargetSchema,
 } from "./workspace-hook-review.js";
 import {
+  zcodeLiveTargetSchema,
   zcodeBrowserAmbientContextSchema,
   zcodeProtocolMcpServerSchema,
 } from "../zcode-protocol/index.js";
@@ -92,6 +93,7 @@ export const commandPayloadSchemas = {
       // Desktop Cmd/Ctrl+Enter 只覆盖本次 busy input，不改 session followupMode。
       // startNow 由 CLI 原子抢占当前 turn，不经过 queue admission。
       requestedDelivery: z.enum(["startNow", "queue", "guide"]).optional(),
+      liveTarget: zcodeLiveTargetSchema.optional(),
       browserAmbientContext: zcodeBrowserAmbientContextSchema.optional(),
       // Share handover 只允许当前 session 的一个已导入上下文；完整正文由 runtime 从
       // 持久化 provenance 解析，不能随 command 从 renderer 传入。
@@ -118,6 +120,13 @@ export const commandPayloadSchemas = {
       toolDisallowlist: z.array(z.string().min(1)).optional(),
     })
     .superRefine((payload, context) => {
+      if (!validLiveDelivery(payload)) {
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Invalid live target or delivery",
+          path: ["liveTarget"],
+        });
+      }
       if (payload.epilogueStart !== undefined && payload.epilogueStart > payload.text.length)
         context.addIssue({
           code: z.ZodIssueCode.custom,
@@ -430,6 +439,7 @@ export const commandResultSchema = z.discriminatedUnion("type", [
     // messageId 只在 TurnStarted 后作为旁路归因补齐；Core admission ACK 不等待
     // projection commit，不能把 messageId 作为输入 accepted 的必要条件。
     type: z.literal("inputAccepted"),
+    foregroundExecutionId: z.string().min(1).optional(),
     delivery: z.enum(["startNow", "queue", "guide"]),
     inputId: z.string(),
     messageId: z.string().optional(),

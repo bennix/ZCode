@@ -420,6 +420,14 @@ export const PlatformChannels = {
   CodeWorkbenchContext: "zcode:code-workbench-context",
   CodeWorkbenchContextAck: "zcode:code-workbench-context-ack",
   /** Renderer → Main：按 bundle id 获取系统应用图标 */
+  GuidanceStreamOpen: "zencode:guidance-stream-open",
+  GuidanceStreamSend: "zencode:guidance-stream-send",
+  GuidanceStreamEvent: "zencode:guidance-stream-event",
+  GuidanceWindowMode: "zencode:guidance-window-mode",
+  GuidanceWindows: "zencode:guidance-windows",
+  GuidanceClaim: "zencode:guidance-claim",
+  GuidanceRelease: "zencode:guidance-release",
+  GuidanceStop: "zencode:guidance-stop",
   ListComputerApplications: "zcode:list-computer-applications",
   GetApplicationIcon: "zcode:get-application-icon",
   /** Renderer → Main：用指定编辑器打开路径 */
@@ -1161,6 +1169,26 @@ export interface PlatformChannelMap {
     request: void;
     response: EditorInfo[];
   };
+  [PlatformChannels.GuidanceStreamOpen]: {
+    request: import("./platform.js").GuidanceStreamRequest;
+    response: boolean;
+  };
+  [PlatformChannels.GuidanceStreamSend]: { request: { id: string; data: string }; response: void };
+  [PlatformChannels.GuidanceStreamEvent]: {
+    request: import("./platform.js").GuidanceStreamEvent;
+    response: void;
+  };
+  [PlatformChannels.GuidanceWindowMode]: {
+    request: import("./platform.js").GuidanceWindowRequest;
+    response: boolean;
+  };
+  [PlatformChannels.GuidanceWindows]: {
+    request: void;
+    response: Array<{ id: string; name: string }>;
+  };
+  [PlatformChannels.GuidanceClaim]: { request: string; response: boolean };
+  [PlatformChannels.GuidanceRelease]: { request: string; response: void };
+  [PlatformChannels.GuidanceStop]: { request: string; response: void };
   [PlatformChannels.ListComputerApplications]: {
     request: void;
     response: import("./platform.js").ComputerApplicationContext[];

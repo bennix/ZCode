@@ -46,13 +46,11 @@ function formatPercent(value: number | null): string {
 
 export function ConversationQuotaBanner({
   state,
-  upgradeActionLabelId = "chat.quota.action.upgrade",
   onUpgrade,
   onDismiss,
   onShown,
 }: {
   state: SessionQuotaBannerState;
-  upgradeActionLabelId?: string;
   onUpgrade?: () => void;
   onDismiss: () => void;
   onShown?: () => void;
@@ -118,7 +116,7 @@ export function ConversationQuotaBanner({
             onClick={onUpgrade}
           >
             <RocketIcon className="size-3.5" />
-            {intl.formatMessage({ id: upgradeActionLabelId })}
+            {intl.formatMessage({ id: "chat.quota.action.renew" })}
           </CodingPlanEntryButton>
         ) : null}
         {state.dismissible ? (

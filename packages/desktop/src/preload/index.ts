@@ -812,6 +812,28 @@ contextBridge.exposeInMainWorld("zcode", {
     return () => ipcRenderer.removeListener(PlatformChannels.CodeWorkbenchContext, listener);
   },
   getInstalledEditors: () => ipcRenderer.invoke(PlatformChannels.GetInstalledEditors),
+  openGuidanceStream: (request: import("@zcode/shared").GuidanceStreamRequest) =>
+    ipcRenderer.invoke(PlatformChannels.GuidanceStreamOpen, request),
+  sendGuidanceStream: (packet: { id: string; data: string }) =>
+    ipcRenderer.send(PlatformChannels.GuidanceStreamSend, packet),
+  onGuidanceStream: (callback: (data: import("@zcode/shared").GuidanceStreamEvent) => void) => {
+    const handler = (
+      _event: Electron.IpcRendererEvent,
+      data: import("@zcode/shared").GuidanceStreamEvent,
+    ) => callback(data);
+    ipcRenderer.on(PlatformChannels.GuidanceStreamEvent, handler);
+    return () => ipcRenderer.removeListener(PlatformChannels.GuidanceStreamEvent, handler);
+  },
+  setGuidanceWindow: (request: import("@zcode/shared").GuidanceWindowRequest) =>
+    ipcRenderer.invoke(PlatformChannels.GuidanceWindowMode, request),
+  listGuidanceWindows: () => ipcRenderer.invoke(PlatformChannels.GuidanceWindows),
+  claimGuidanceStop: (id: string) => ipcRenderer.invoke(PlatformChannels.GuidanceClaim, id),
+  releaseGuidanceStop: (id: string) => ipcRenderer.send(PlatformChannels.GuidanceRelease, id),
+  onGuidanceStop: (callback: (id: string) => void) => {
+    const handler = (_event: unknown, id: string) => callback(id);
+    ipcRenderer.on(PlatformChannels.GuidanceStop, handler);
+    return () => ipcRenderer.removeListener(PlatformChannels.GuidanceStop, handler);
+  },
   listComputerApplications: () => ipcRenderer.invoke(PlatformChannels.ListComputerApplications),
   getApplicationIcon: (request: string | ApplicationIconRequest) =>
     ipcRenderer.invoke(PlatformChannels.GetApplicationIcon, request),

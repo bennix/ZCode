@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, execFile } from "node:child_process";
+import { promisify } from "node:util";
+import electron from "electron";
 import { access, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -18,7 +20,13 @@ async function freePort() {
   return address.port;
 }
 
-test("dictation cancellation, keyboard focus and MCP selection preserve the draft on narrow screens", async () => {
+test("dictation cancellation, keyboard focus and MCP selection preserve the draft on narrow screens", () =>
+  runDesktop(false));
+
+test("local blank task stays in live setup, microphone starts only on consent and stops during countdown", () =>
+  runDesktop(true));
+
+async function runDesktop(voiceTask) {
   const root = await mkdtemp(join(tmpdir(), "zen-voice-e2e-"));
   const port = await freePort();
   const requestedExecutable = process.env.ZENCODE_PACKAGED_APP_PATH?.trim();
@@ -40,8 +48,41 @@ test("dictation cancellation, keyboard focus and MCP selection preserve the draf
     join(configDir, "config.json"),
     JSON.stringify({ mcp: { servers: { lab: server, hidden: { ...server, enabled: false } } } }),
   );
+  if (voiceTask) {
+    const dir = join(root, "data", ".zcode", "v2");
+    await mkdir(dir, { recursive: true });
+    const modelId = "openai/gpt-6.3-astra";
+    const providerId = "zenmux";
+    const provider = {
+      providerId,
+      templateId: providerId,
+      providerName: "ZenMux",
+      config: {
+        group: "standard-personal",
+        access: { type: "api-key", apiKey: "fixture-only" },
+        api: { modelApiTypes: {} },
+        personalModelIds: [modelId],
+        modelOrder: [modelId],
+      },
+    };
+    const rules = {
+      providerModelRules: [{ providerId, modelId, config: { enabled: true } }],
+      manualProviderModelRules: [],
+    };
+    await writeFile(
+      join(dir, "provider_config.json"),
+      JSON.stringify({
+        schemaVersion: 1,
+        config: {
+          providerOrder: [providerId],
+          providerConfigRules: { providerRules: [provider] },
+          modelConfigRules: rules,
+        },
+      }),
+    );
+  }
   const child = spawn(
-    packagedExecutable || join(repoRoot, "node_modules/.bin/electron"),
+    packagedExecutable || electron,
     [
       ...(packagedExecutable ? [] : [join(repoRoot, "packages/desktop")]),
       "--use-fake-device-for-media-stream",
@@ -93,10 +134,17 @@ test("dictation cancellation, keyboard focus and MCP selection preserve the draf
     // 根因：CDP 端口先于首个 BrowserWindow 可用；等待页面事件，避免把正常启动误判为无窗口。
     page = context?.pages()[0] ?? (await context?.waitForEvent("page", { timeout: 30_000 }));
     assert.ok(page, "desktop window did not open");
-    await page
-      .getByRole("heading", { name: /^(?:欢迎来到 ZenCode|Welcome to ZenCode)$/ })
-      .waitFor();
-    await page.getByText(/^(?:暂时跳过|Skip for now)$/).click();
+    const welcome = voiceTask
+      ? page.getByText(/^(?:跳过|Skip)$/)
+      : page.getByRole("heading", { name: /^(?:欢迎来到 ZenCode|Welcome to ZenCode)$/ });
+    await welcome.waitFor();
+    if (process.env.ZENCODE_TEST_APP_LANG === "zh-CN") {
+      // macOS 的系统语言可能覆盖 --lang，隔离 profile 需要在首个组件挂载前显式选择语言。
+      await page.addInitScript(() => localStorage.setItem("zcode-locale-preference", "zh-CN"));
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await welcome.waitFor();
+    }
+    if (!voiceTask) await page.getByText(/^(?:暂时跳过|Skip for now)$/).click();
     for (let step = 0; step < 3; step++) {
       await page.getByText(/^(?:跳过|Skip)$/).click();
     }
@@ -104,6 +152,119 @@ test("dictation cancellation, keyboard focus and MCP selection preserve the draf
     await mic.waitFor({ timeout: 10000 });
     const editor = page.locator(".zen-prompt [contenteditable=true]").first();
     await editor.fill("Test draft");
+    const guidance = page.getByTestId("composer-live").first();
+    const boundsBefore = await page.evaluate(() => [window.outerWidth, window.outerHeight]);
+    await page.bringToFront();
+    await page.waitForFunction(() => document.hasFocus());
+    await guidance.click();
+    await page.getByTestId("live-list").waitFor();
+    assert.equal(await page.getByTestId("live-arm").count(), 0);
+    const compact = page.getByTestId("live-panel");
+    const waitCompact = () =>
+      page
+        .waitForFunction(() => window.outerWidth < 480 && window.outerHeight < 400, undefined, {
+          timeout: 6000,
+        })
+        .catch(async (error) => {
+          const state = await compact.evaluate((el) => ({
+            modal: el.matches(":modal"),
+            focused: document.hasFocus(),
+            title: el.getAttribute("aria-label"),
+            width: outerWidth,
+            height: outerHeight,
+          }));
+          throw new Error(JSON.stringify(state), { cause: error });
+        });
+    await waitCompact();
+    assert.ok(await compact.evaluate((el) => el.matches(":modal")));
+    if (process.env.ZENCODE_TEST_APP_LANG === "zh-CN")
+      assert.equal(await compact.getAttribute("aria-label"), "实时协作");
+    if (voiceTask) {
+      await page.evaluate(() => {
+        const ac = new AudioContext(),
+          dest = ac.createMediaStreamDestination(),
+          source = ac.createOscillator(),
+          gain = ac.createGain();
+        gain.gain.value = 0;
+        source.connect(gain);
+        gain.connect(dest);
+        source.start();
+        navigator.mediaDevices.getUserMedia = async (opts) => {
+          if (opts.video) throw Error("Unexpected video");
+          window.testVoiceTrack = dest.stream.getAudioTracks()[0];
+          return dest.stream;
+        };
+        window.beep = async () => {
+          await ac.resume();
+          gain.gain.value = 0.1;
+          setTimeout(() => (gain.gain.value = 0), 500);
+        };
+      });
+      const start = page.getByTestId("live-system-start");
+      await start.filter({ hasText: /Open blank task|打开空白任务/ }).click({ timeout: 15000 });
+      await start
+        .and(page.locator(":enabled"))
+        .filter({
+          hasText: /Enable computer control|启用控制电脑|Listen and run commands|开始监听并执行/,
+        })
+        .waitFor({ timeout: 8500 });
+      if (/Enable computer control|启用控制电脑/.test(await start.innerText())) await start.click();
+      await waitCompact();
+      assert.equal(await page.evaluate(() => !!window.testVoiceTrack), false);
+      // CDP 中页面获得焦点不代表原生窗口已激活。只激活本次隔离进程，保留 Main 的真实急停门禁。
+      if (process.platform === "darwin") {
+        await promisify(execFile)("osascript", [
+          "-l",
+          "JavaScript",
+          "-e",
+          `ObjC.import("AppKit");
+          const targetPid = ${child.pid};
+          if ($.NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier !== targetPid) {
+            const fixtureApp = $.NSRunningApplication.runningApplicationWithProcessIdentifier(targetPid);
+            if (!fixtureApp.activateWithOptions($.NSApplicationActivateIgnoringOtherApps)) throw new Error("Cannot focus isolated test app");
+          }`,
+        ]);
+      }
+      await page.bringToFront();
+      await page.waitForFunction(() => document.hasFocus());
+      await start
+        .filter({ hasText: /Listen and run commands|开始监听并执行/ })
+        .click({ timeout: 8000 });
+      await page
+        .getByTestId("live-wave")
+        .waitFor({ timeout: 5000 })
+        .catch(async (error) => {
+          throw new Error(
+            JSON.stringify({
+              message: (await compact.isVisible()) ? await compact.innerText() : "closed",
+              track: await page.evaluate(() => window.testVoiceTrack?.readyState),
+            }),
+            { cause: error },
+          );
+        });
+      await page.evaluate(() => window.beep());
+      await page.getByTestId("live-countdown").waitFor({ timeout: 3000 });
+      if (process.env.ZEN_LIVE_SHOTS)
+        await page.screenshot({ path: process.env.ZEN_LIVE_SHOTS + "/desktop-wave.png" });
+      await page.getByTestId("live-stop").click();
+      assert.equal(await page.evaluate(() => window.testVoiceTrack.readyState), "ended");
+      assert.equal(await editor.innerText(), "Test draft");
+      return;
+    }
+    if (process.env.ZEN_LIVE_SHOTS)
+      await page.screenshot({ path: process.env.ZEN_LIVE_SHOTS + "/native.png" });
+    await page.getByTestId("live-expand").click();
+    const restored = () =>
+      page.waitForFunction(
+        ([width, height]) => window.outerWidth === width && window.outerHeight === height,
+        boundsBefore,
+      );
+    await restored();
+    await page.getByTestId("live-compact").click();
+    await waitCompact();
+    await page.getByTestId("live-close").click();
+    await restored();
+    assert.equal(await editor.innerText(), "Test draft");
     await mic.click();
     await page.locator("[data-voice=recording]").waitFor({ timeout: 8000 });
     const stop = page.getByTestId("stop-voice");
@@ -200,4 +361,4 @@ test("dictation cancellation, keyboard focus and MCP selection preserve the draf
     // 根因：Windows 的插件工作目录句柄可能在 Electron 退出后短暂占用；有界重试保留真实失败。
     await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
-});
+}

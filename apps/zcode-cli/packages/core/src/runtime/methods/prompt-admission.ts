@@ -32,6 +32,25 @@ export async function admitPrompt(
     this.activeTurn === undefined &&
     this.activeTurnStartReservation === undefined;
   const busy = this.hasActiveOrQueuedTurnWork() && !promotionLeaseOnly;
+  // 转写和模型准备期间原 turn 可能已结束。语音纠正只对原执行有效，不能降级为下一条任务。
+  const live = options?.liveTarget;
+  if (
+    live &&
+    (live.kind === "idle"
+      ? busy
+      : !busy ||
+        !this.activeTurn?.steerable ||
+        attachments !== undefined ||
+        options?.queueDelivery !== "guide" ||
+        this.activeForegroundExecution?.foregroundExecutionId !== live.foregroundExecutionId ||
+        this.activeForegroundExecution.controller.signal.aborted)
+  ) {
+    return {
+      kind: "rejected",
+      activeTurnId: this.activeTurn?.turnId,
+      reason: this.activeTurn ? "turn_not_steerable" : "no_active_turn",
+    };
+  }
   if (busy) {
     // 自动调度仅是可丢弃的本轮优化。Renderer 看到 idle 到 Core admission 之间
     // 若另一轮抢先占位，应正常进入 CommandInbox；queued/guide 沿用用户原模型，
@@ -108,13 +127,14 @@ export async function admitPrompt(
   this.reserveTurnStart(turnId, turnTraceContext, "regular");
 
   const executeOptions = options as ExecuteTurnOptions | undefined;
+  const commandId = createRuntimeCommandId();
   const completion = enqueueCancellableRuntimeCommand<TurnResult, PromptRuntimeCommand>(this, {
     abortSignal: options?.abortSignal,
     onCommandCancelled: () => this.releaseTurnStart(turnId),
     createCommand: ({ reject, resolve }) => ({
       attachments,
       createdAt: new Date(),
-      id: createRuntimeCommandId(),
+      id: commandId,
       input,
       mode: "prompt",
       options: {
@@ -131,7 +151,12 @@ export async function admitPrompt(
   });
   // admission 已经完成；执行失败由现有 turn 事件/调用方消费，不制造 unhandled rejection。
   void completion.catch(() => undefined);
-  return { completion, kind: "started", turnId };
+  return {
+    completion,
+    kind: "started",
+    turnId,
+    ...(live ? { foregroundExecutionId: String(commandId) } : {}),
+  };
 }
 
 function admissionIntent(

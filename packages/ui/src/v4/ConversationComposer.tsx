@@ -60,6 +60,7 @@ import {
   InfoIcon,
   RotateCcwIcon,
   MicIcon,
+  ScanEye,
   SquareIcon,
   XIcon,
 } from "lucide-react";
@@ -99,6 +100,8 @@ import { usePromptEditorDragState } from "@/prompt-editor/usePromptEditorDragSta
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { advanceComposerDraftRevision } from "@/v4/composer/composerDraftRevision.js";
 import type { AppSlashCommand } from "@/slashCommandHelpers.js";
+import { useLiveAvailable } from "@/hooks/useLiveGuidance.js";
+import { LiveGuidance } from "@/v4/composer/LiveGuidance.js";
 import { useOptionalServices } from "@/hooks/useServices.js";
 import { logger } from "@/logger.js";
 import { runUserAction, startUserAction } from "@/lib/userActionTelemetry.js";
@@ -186,6 +189,13 @@ import { readConversationViewContext } from "@/store/conversationViewContextStor
 const MODEL_SELECTION_LOADING_STATE: ModelSelectionState = { status: "loading" };
 
 export interface ConversationComposerSendOptions {
+  /** 只有 target 随 sendText 提交。采集生命周期和停止函数属于本机窗口。 */
+  liveGuidance?: {
+    signal: AbortSignal;
+    route: string;
+    target: import("@zcode/shared").ZCodeLiveTarget;
+    onStarted: (stop: () => void, sourceCommandId: string) => void;
+  };
   /** 点击发送时复制的配置；null 表示未完成选择，Host 不得从 Session 补齐。 */
   submission?: ComposerSubmissionConfig | null;
   heldQueueDisposition?: "clearQueueAndSend" | "keepQueueAndSend";
@@ -371,6 +381,8 @@ interface ConversationComposerProps {
   sessionId?: string | null;
   /** Skill catalog authority；草稿预热完成后为 prewarmSessionId，不改变 task/draft 身份。 */
   skillCatalogSessionId?: string | null;
+  openVoiceSetup?: boolean;
+  onOpenVoiceTask?: () => void;
   /** draft 态无 snapshot，但仍可 createSession 首发。 */
   draftMode?: boolean;
   /** renderer 当前草稿配置意图；只在 draftMode 下覆盖迟到的 prewarm projection。 */
@@ -462,7 +474,6 @@ interface ConversationComposerProps {
   onDismissError?: () => void;
   /** 无可用模型横幅的恢复动作；由 SessionPane 注入壳层导航，组件不直接操作 tab。 */
   onOpenModelSettings?: () => void;
-  onOpenModelUpgrade?: () => void;
   onOpenCodeViewer?: (source: CodeViewerSource) => void;
   /**
    * 是否监听全局「加入对话」事件（workspace file tree / 画板按钮）。
@@ -498,6 +509,8 @@ function ConversationComposerImpl({
   snapshot,
   sessionId = null,
   skillCatalogSessionId = sessionId,
+  onOpenVoiceTask,
+  openVoiceSetup,
   draftMode = false,
   draftConfig,
   composerDraft,
@@ -539,7 +552,6 @@ function ConversationComposerImpl({
   error,
   onDismissError,
   onOpenModelSettings,
-  onOpenModelUpgrade,
   onOpenCodeViewer,
   listenAddToChatEvents = true,
   externalTextInsertRequest = null,
@@ -644,10 +656,24 @@ function ConversationComposerImpl({
     (value: string) => inputApiRef.current?.appendPlainText?.(value),
     [],
   );
+  const liveAvailable = useLiveAvailable(workspaceIdentity, remoteSessionId);
+  const [liveScope, setLiveScope] = useState<string | null>(null);
+  const showLive =
+    liveAvailable &&
+    navigation.entry === "conversation" &&
+    !disabled &&
+    listenAddToChatEvents &&
+    blockingRequestId === null;
+  const liveOpen = showLive && liveScope === configPickerScopeKey;
+  useEffect(() => {
+    if (openVoiceSetup && showLive) setLiveScope(configPickerScopeKey);
+    else if (!liveOpen) setLiveScope(null);
+  }, [liveOpen, openVoiceSetup, showLive, configPickerScopeKey]);
   const voice = useDictation(
     configPickerScopeKey + "\0" + (remoteSessionId ?? ""),
     !disabled &&
       listenAddToChatEvents &&
+      !liveOpen &&
       !workcoderOpen &&
       !knowledgeOpen &&
       !probesOpen &&
@@ -1649,7 +1675,11 @@ function ConversationComposerImpl({
   const handleStopClick = useCallback(() => {
     runUserAction({
       input: { featureId: "conversation.composer.message", action: "stop", trigger: "button" },
-      operation: onStop,
+      operation: () => {
+        // 用户按原有停止键后也必须结束采集，否则下一段语音会再次启动任务。
+        setLiveScope(null);
+        onStop();
+      },
       completed: { resultSource: "optimistic_projection" },
       failureStage: "stop_generation",
     });
@@ -2170,7 +2200,11 @@ function ConversationComposerImpl({
           data-testid="composer-mic"
           data-voice={voice.state}
           disabled={
-            disabled || pending || voice.state === "asking" || voice.state === "transcribing"
+            disabled ||
+            pending ||
+            liveOpen ||
+            voice.state === "asking" ||
+            voice.state === "transcribing"
           }
           title={intl.formatMessage({
             id: voice.state === "recording" ? "chat.voice.stop" : "chat.voice.start",
@@ -2228,6 +2262,7 @@ function ConversationComposerImpl({
     [
       canSend,
       voice,
+      liveOpen,
       voiceBusy,
       intl,
       activeConfigPicker,
@@ -2420,7 +2455,38 @@ function ConversationComposerImpl({
               insert={appendPlainText}
             />
           )}
+        {showLive && (
+          <Button
+            type="button"
+            variant={liveOpen ? "secondary" : "ghost"}
+            data-testid="composer-live"
+            aria-pressed={liveOpen}
+            disabled={voiceBusy}
+            onClick={() => setLiveScope(liveOpen ? null : configPickerScopeKey)}
+          >
+            <ScanEye className="size-3.5" aria-hidden />
+            {intl.formatMessage({ id: "chat.live.title" })}
+          </Button>
+        )}
       </nav>
+      {liveOpen && (
+        <LiveGuidance
+          key={configPickerScopeKey}
+          workspacePath={workspacePath}
+          workspaceIdentity={workspaceIdentity}
+          remoteSessionId={remoteSessionId}
+          sessionId={sessionId ?? null}
+          snapshot={snapshot}
+          submission={submissionReady ? (createSubmissionFromComposer?.() ?? null) : null}
+          canSubmit={!pending && routingAllowsSend && attachmentsReady && submissionReady}
+          onCreateTask={!pending && attachmentsReady ? onOpenVoiceTask : undefined}
+          onStop={onStop}
+          onSendText={onSendText}
+          attachmentPut={attachmentPut}
+          onClose={() => setLiveScope(null)}
+          insert={appendPlainText}
+        />
+      )}
       {/* 旧 ChatViewComposer 同款隐藏 file input（web/无 native picker 平台回退）。 */}
       <input
         ref={attachmentsApi.attachmentInputRef}
@@ -2438,7 +2504,6 @@ function ConversationComposerImpl({
             error={visibleError}
             onDismiss={onDismissError}
             onOpenModelSettings={onOpenModelSettings}
-            onOpenUpgrade={onOpenModelUpgrade}
           />
         </div>
       ) : null}

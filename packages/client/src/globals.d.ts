@@ -325,6 +325,14 @@ declare global {
       openCodeWorkbench(request: CodeWorkbenchRequest): Promise<{ url: string }>;
       onCodeWorkbenchContext(callback: (context: CodeWorkbenchContext) => void): () => void;
       /** 按兼容 bundle id 或结构化 locator 获取系统应用图标 */
+      openGuidanceStream?: import("@zcode/shared").IPlatformService["openGuidanceStream"];
+      sendGuidanceStream?: import("@zcode/shared").IPlatformService["sendGuidanceStream"];
+      onGuidanceStream?: import("@zcode/shared").IPlatformService["onGuidanceStream"];
+      setGuidanceWindow?: import("@zcode/shared").IPlatformService["setGuidanceWindow"];
+      listGuidanceWindows?: import("@zcode/shared").IPlatformService["listGuidanceWindows"];
+      claimGuidanceStop?: import("@zcode/shared").IPlatformService["claimGuidanceStop"];
+      releaseGuidanceStop?: import("@zcode/shared").IPlatformService["releaseGuidanceStop"];
+      onGuidanceStop?: import("@zcode/shared").IPlatformService["onGuidanceStop"];
       listComputerApplications?(): Promise<import("@zcode/shared").ComputerApplicationContext[]>;
       getApplicationIcon?(
         request: string | ApplicationIconRequest,

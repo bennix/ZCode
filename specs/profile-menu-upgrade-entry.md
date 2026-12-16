@@ -1,12 +1,6 @@
-# Profile menu upgrade entry
+# ZenCode 套餐入口
 
-## Product rule
-The profile dropdown in the workspace sidebar exposes interface preferences, usage statistics, and account actions. It does not expose a separate generic upgrade row. Users can still reach plan purchase/renewal from the relevant Coding Plan cards and contextual quota prompts.
-
-## Ownership and interface
-`WorkspaceSidebarFooterUsageSummaryContent` owns rendering of the usage-statistics and plan-upgrade rows in the profile dropdown. Remove only the generic plan-upgrade row from this menu; keep usage statistics, plan badge, plan cards, quota actions, and their existing callbacks elsewhere unchanged. No new state or service interface is introduced.
-
-## Acceptance scenarios
-- Opening the profile dropdown shows the localized usage-statistics row. The visible label is exactly `使用统计` or `Usage stats`.
-- The profile dropdown has no dedicated plan upgrade/renew row.
-- Coding Plan status cards and contextual quota prompts continue to offer their existing plan actions.
+- 不在个人菜单、缺模型提示、输入框用量浮层、配额横幅、自动化提示和模型服务卡片中展示“升级 / Upgrade”按钮，也不留下空白、可聚焦元素或购买回调。文案引导用户配置已有模型、切换模型或等待额度恢复。
+- 个人菜单保留使用统计。模型错误保留模型设置和关闭按钮，配额信息、续期、账号连接、手动管理现有订阅和首次订阅保留。此规则不改变服务端权益和 ZenCode 软件更新。
+- 按钮由所在组件负责。配额 hook 只在已符合续期条件时提供续期目标。自动化只提示所需条件，移除升级弹窗跳转。无新增状态、协议或服务。
+- 验收覆盖中英文缺模型状态、可进入模型设置、用量与额度提示无升级动作、个人菜单及应用更新独立可用。

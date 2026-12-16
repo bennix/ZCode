@@ -1,3 +1,20 @@
+function normalizeCuaToolName(value: string | null | undefined): string {
+  return value?.trim().toLowerCase().replace(/-/g, "_") ?? "";
+}
+
+export function readCuaToolName(value: string | null | undefined): string | null {
+  const normalized = normalizeCuaToolName(value);
+  // cua server key 段为 computer_use（feat）或 plugin namespace 里的 computer_use（main v3.5.3）。
+  if (!normalized.includes("computer_use")) return null;
+  // action = 最后一个 "__" 之后的段。兼容两种命名：
+  //   feat:        mcp__computer_use__<action>
+  //   main namesp: mcp__plugin_zcode_cua_computer_use__<action>
+  // 都取尾部 <action>（get_app_state / left_click / type ...）。
+  const lastSep = normalized.lastIndexOf("__");
+  const shortName = lastSep >= 0 ? normalized.slice(lastSep + 2) : normalized;
+  return /^[a-z0-9_]+$/u.test(shortName) ? shortName : null;
+}
+
 export const CUA_TOOL_SUMMARY_IDS: Record<string, string> = {
   request_access: "chat.toolCall.cua.requestAccess",
   list_apps: "chat.toolCall.cua.listApps",

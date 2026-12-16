@@ -243,6 +243,7 @@ export type SendInputOptions = SubmitPromptOptions & {
   /** sendText 的产品 guide/queue 意图；是否 busy 仍由 Core admission 判断。 */
   queueDelivery?: "guide" | "queue";
   requireIdle?: boolean;
+  liveTarget?: import("@zcode/shared").ZCodeLiveTarget;
   expectedTurnId?: TurnId;
   commandKind?: "sendText" | "sendGoalCommand" | "compact";
 };
@@ -258,6 +259,7 @@ export type SendInputResult =
   | {
       /** Core 已完成 admission；completion 只供生命周期清理，不是 ACK 等待边界。 */
       completion: Promise<TurnResult>;
+      foregroundExecutionId?: string;
       kind: "started_turn";
       turnId: TurnId;
     }

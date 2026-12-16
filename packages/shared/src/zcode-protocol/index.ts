@@ -1730,6 +1730,15 @@ export type ZCodeSessionRuntimePreferencesResult = z.infer<
   typeof zcodeSessionRuntimePreferencesResultSchema
 >;
 
+/** 仅为已授权的桌面语音收紧接收条件，不授予任何工具权限。 */
+export const zcodeLiveTargetSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("idle") }).strict(),
+  z
+    .object({ kind: z.literal("guide"), foregroundExecutionId: z.string().min(1).max(256) })
+    .strict(),
+]);
+export type ZCodeLiveTarget = z.infer<typeof zcodeLiveTargetSchema>;
+
 /**
  * App 在提交 prompt 前只读采集的 IAB 可见状态。该字段只用于 provider-visible
  * ambient context，不进入用户可见 transcript；内容有界，禁止携带页面正文或凭据。

@@ -231,6 +231,7 @@ export function createInputFacade(deps: CreateInputFacadeDeps): InputFacade {
           return {
             completion: result.completion,
             kind: "started_turn",
+            ...(result.foregroundExecutionId ? { foregroundExecutionId: result.foregroundExecutionId } : {}),
             turnId: result.turnId,
           };
         }

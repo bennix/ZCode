@@ -491,12 +491,14 @@ export type PromptAdmissionOptions = ExecuteTurnOptions & {
   queueDelivery?: "guide" | "queue";
   /** queue promotion 等内部调用要求 admission 必须 idle，否则直接拒绝。 */
   requireIdle?: boolean;
+  liveTarget?: import("@zcode/shared").ZCodeLiveTarget;
 };
 
 export type PromptAdmissionReceipt =
   | {
       kind: "started";
       completion: Promise<TurnResult>;
+      foregroundExecutionId?: string;
       turnId: TurnId;
     }
   | TurnSteerResult;

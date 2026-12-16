@@ -1,4 +1,5 @@
 import type { BrowserWindow, Rectangle } from "electron";
+import { isGuidanceWindow } from "./desktopGuidanceWindow.js";
 import type { AppSettings } from "@zcode/shared";
 
 export const DEFAULT_DESKTOP_WINDOW_WIDTH = 1200;
@@ -41,7 +42,8 @@ export function attachDesktopWindowSizePersistence(
   let resizeTimer: ReturnType<typeof setTimeout> | null = null;
 
   const persistCurrentState = (): void => {
-    if (win.isDestroyed()) return;
+    // 临时协作窗口会触发 resize 和 unmaximize，不能覆盖下次启动的正常窗口偏好。
+    if (win.isDestroyed() || isGuidanceWindow(win)) return;
 
     // 最大化窗口的当前 bounds 等于显示器工作区，直接持久化会覆盖用户最后一次
     // 手动调整的普通窗口尺寸。始终读取 normal bounds，并把 maximized 作为独立状态保存。
