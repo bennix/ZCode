@@ -15,6 +15,17 @@ window.stats={tracks:[],sent:[],uploads:0,stops:0,released:0,queries:0,asr:0};
 const s=window.stats;
 const platform={isDesktopRuntime:true,setGuidanceWindow:async({mode})=>{s.mode=mode;return true},listGuidanceWindows:async()=>{s.queries++;return [{id:"window:44:0",name:"Fixture document"}]},
   claimGuidanceStop:async(id)=>{window.stopToken=id;return !window.conflict},releaseGuidanceStop:()=>s.released++,onGuidanceStop:(f)=>{window.hotkey=f;return ()=>window.hotkey=null;}};
+if(window.useLocal)platform.funAsr=async r=>{
+ if(r.op==="start")s.localId=r.id;
+ if(r.id!==s.localId)throw Error("stale stream");
+ if(r.op==="stop")s.localId=null;
+ if(r.op==="chunk"){
+   if(!(r.pcm instanceof Int16Array))throw Error("expected PCM16");
+   if(r.final)s.finals=(s.finals??0)+1;
+   return {state:"ready",text:r.final?"打开日历":"中间结果"};
+ }
+ return {state:"ready"};
+};
 if(window.openStream){
  platform.openGuidanceStream=window.openStream;
  platform.sendGuidanceStream=window.writeStream;
@@ -66,6 +77,8 @@ if(!window.openStream){
 function Locale(){window.changeLocale=useZCodeIntl().setLocale;return null}
 function Demo(){
 const [session,change]=useState("session");window.change=change;
+const [draft,setDraft]=useState(submission); window.setVoiceDraft=patch=>setDraft(d=>({...d,...patch}));
+const [taskMode,setTaskMode]=useState("build");window.setTaskMode=setTaskMode;
 const [busy,setBusy]=useState(false);window.busy=setBusy;
 const [rows,setRows]=useState([]);window.work=(token,state="running",status="running")=>setRows([
  {kind:"turnHeader",turnId:"other",sourceCommandId:"other",state:"completedSuccess"},
@@ -75,10 +88,11 @@ const [rows,setRows]=useState([]);window.work=(token,state="running",status="run
  {kind:"toolCall",turnId:"this",toolName:"mcp__plugin_zcode-cua_computer-use__left_click",status,input:"private input"},
  {kind:"reasoning",turnId:"this",text:"private reasoning",state:"complete"}]);
 window.complete=(token,reply)=>setRows([{kind:"turnHeader",turnId:"this",sourceCommandId:token,state:"completedSuccess"},{kind:"assistantText",turnId:"this",state:"complete",text:reply}]);
-const snapshot={rows:{window:rows},sessionId:session,logEpoch:"epoch",inputRouting:{mode:busy?"enqueue":"startNow"},control:{canStop:busy,activeWorks:busy?[{kind:"primaryTurn",foregroundExecutionId:"id"}]:[]}};
+const snapshot={config:{mode:taskMode},rows:{window:rows},sessionId:session,logEpoch:"epoch",inputRouting:{mode:busy?"enqueue":"startNow"},control:{canStop:busy,activeWorks:busy?[{kind:"primaryTurn",foregroundExecutionId:"id"}]:[]}};
 return <ZCodeIntlProvider initialLocale="en-US"><Locale/><PlatformProvider platform={platform}>
 <div className="bg-background text-foreground" style={{maxWidth:690,padding:8}}>
-<LiveGuidance key={session} workspacePath="/fixture" sessionId={session} snapshot={snapshot} submission={submission} canSubmit={true}
+<LiveGuidance speechRecognition={window.useLocal?"funasr":"zenmux"} key={session} workspacePath="/fixture" sessionId={session} snapshot={snapshot} submission={draft} canSubmit={true}
+ onSwitchMode={mode=>window.setVoiceDraft(mode==="plan-off"?{planEnabled:false}:{mode})}
  onStop={()=>s.stops++} onClose={()=>change(null)} insert={t=>s.inserted=t}
  attachmentPut={async p=>{if(p.mime!=="image/jpeg")throw Error();s.uploads++;return {ref:"test"}}}
  onSendText={async(t,o)=>{s.sent.push({t,a:o.attachments?.length??0,d:o.requestedDelivery,target:o.liveGuidance.target});

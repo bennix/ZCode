@@ -9,10 +9,12 @@ export function LiveVoiceMeter({
   meter,
   reading,
   armed,
+  localAsr,
 }: {
   meter: VoiceMeter;
   reading: boolean;
   armed: boolean;
+  localAsr?: boolean;
 }) {
   const { intl } = useZCodeIntl();
   const [wave, setWave] = useState(() => ({ levels: Array<number>(bars).fill(0), remaining: 0 }));
@@ -61,7 +63,15 @@ export function LiveVoiceMeter({
           className="shrink-0 font-medium tabular-nums"
         >
           {intl.formatMessage(
-            { id: armed ? "chat.live.countdown" : "chat.live.previewCountdown" },
+            {
+              id: localAsr
+                ? armed
+                  ? "chat.live.localCountdown"
+                  : "chat.live.localPreviewCountdown"
+                : armed
+                  ? "chat.live.countdown"
+                  : "chat.live.previewCountdown",
+            },
             { seconds: wave.remaining },
           )}
         </span>

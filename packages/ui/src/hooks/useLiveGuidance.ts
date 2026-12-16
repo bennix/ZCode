@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { isRemoteWorkspaceIdentity, ZCODE_CUA_OFFICIAL_PLUGIN_ID } from "@zcode/shared";
-import { supportsLiveSubmission, type ConversationSnapshot } from "@zcode/shared/zcode-protocol-v4";
+import { openFunAsr, funAsrError, type FunAsrStream } from "@/lib/funAsr.js";
 import { liveSpeechInput, type VoiceMeter } from "./liveSpeechInput.js";
 import { useLiveReply } from "./useLiveReply.js";
 import { useProviderSettingsView } from "@/hooks/useProviderSettingsView.js";
@@ -13,30 +13,8 @@ import { bindLiveStop, captureWindowAndVoice } from "@/lib/liveCapture.js";
 import { startLiveStream } from "@/lib/liveStream.js";
 import { deliverVoice, type Run, type Stage, type Source } from "./deliverVoice.js";
 import { GuidanceGate, SpeechGate, liveRoute } from "@/lib/liveGuidance.js";
-import type {
-  ConversationComposerSendOptions,
-  ConversationComposerSendResult,
-} from "@/v4/ConversationComposer.js";
-import type { ComposerSubmissionConfig } from "@/v4/composer/composerSubmissionConfig.js";
-import type { AttachmentPutFn } from "@/v4/composer/attachmentUpload.js";
-
-export interface LiveContext {
-  workspacePath: string;
-  workspaceIdentity?: string;
-  remoteSessionId?: string;
-  sessionId: string | null;
-  onCreateTask?: () => void;
-  snapshot: ConversationSnapshot | null;
-  submission: ComposerSubmissionConfig | null;
-  canSubmit: boolean;
-  onStop: () => void;
-  onSendText: (
-    text: string,
-    options: ConversationComposerSendOptions,
-  ) => Promise<ConversationComposerSendResult | void>;
-  attachmentPut: AttachmentPutFn;
-}
-
+import { liveSetup, type LiveContext } from "./liveSetup.js";
+export type { LiveContext } from "./liveSetup.js";
 export function useLiveAvailable(identity?: string, remote?: string) {
   const platform = useOptionalPlatform();
   return Boolean(
@@ -51,6 +29,8 @@ export function useLiveGuidance(props: LiveContext) {
   const platform = useOptionalPlatform();
   const services = useOptionalServices();
   const service = services?.providerSettingsService;
+  const localAsr = props.speechRecognition === "funasr";
+  const [partial, setPartial] = useState("");
   const { intl, locale } = useZCodeIntl();
   const { state } = useProviderSettingsView();
   const channels = liveChannels(
@@ -79,14 +59,8 @@ export function useLiveGuidance(props: LiveContext) {
         }
       : undefined;
   const route = liveRoute(props.snapshot, props.sessionId);
-  const allowed =
-    available &&
-    plugin &&
-    props.submission &&
-    supportsLiveSubmission(props.submission.mode, props.submission.planEnabled) &&
-    props.snapshot?.config?.mode !== "yolo" &&
-    props.canSubmit &&
-    !!route;
+  const setup = liveSetup(props, plugin, enablePlugin, route);
+  const allowed = available && !setup;
   const current = useRef({ props, allowed, route, intl });
   const video = useRef<HTMLVideoElement>(null);
   const active = useRef<Run | null>(null);
@@ -130,6 +104,7 @@ export function useLiveGuidance(props: LiveContext) {
     setShortcut(false);
     setStage("idle");
     setMessage(reason);
+    setPartial("");
     setKey("");
     if (interrupt && run.armed) {
       if (current.current.props.snapshot?.control.canStop) current.current.props.onStop();
@@ -142,6 +117,7 @@ export function useLiveGuidance(props: LiveContext) {
     props.remoteSessionId,
     props.sessionId,
     props.submission,
+    localAsr,
     available,
   ]);
   useLayoutEffect(() => {
@@ -154,6 +130,7 @@ export function useLiveGuidance(props: LiveContext) {
   }, [scope]);
   useLayoutEffect(() => {
     setStage("idle");
+    setPartial("");
     setArmed(false);
     setWords("");
     setMessage("");
@@ -173,7 +150,7 @@ export function useLiveGuidance(props: LiveContext) {
     }
     if (active.current?.armed && !plugin) finish("chat.live.plugin", true);
     if (active.current?.armed && props.snapshot?.config?.mode === "yolo")
-      finish("chat.live.config", true);
+      finish("chat.live.taskYolo", true);
   });
 
   async function list() {
@@ -259,7 +236,7 @@ export function useLiveGuidance(props: LiveContext) {
       return;
     if (systemControl && (mode !== "sentence" || !allowed)) return;
     setSystem(systemControl);
-    if ((!service && mode === "sentence") || !crypto.randomUUID) {
+    if ((!service && !localAsr && mode === "sentence") || !crypto.randomUUID) {
       setMessage("chat.voice.service");
       return;
     }
@@ -298,12 +275,26 @@ export function useLiveGuidance(props: LiveContext) {
         run.armed = true;
         setArmed(true);
       }
+      let recognizer: FunAsrStream | undefined;
+      if (localAsr && mode === "sentence") {
+        try {
+          recognizer = await openFunAsr(platform.funAsr, signal, setPartial, () =>
+            finish("chat.voice.localError"),
+          );
+        } catch (error) {
+          if (!signal.aborted) finish("chat.voice." + funAsrError(error));
+          return;
+        }
+        if (signal.aborted) return;
+        if (systemControl && (!current.current.allowed || current.current.route !== route))
+          return finish("chat.live.changed");
+      }
       await captureWindowAndVoice(
         source?.id ?? null,
         video.current,
         signal,
         mode === "sentence"
-          ? liveSpeechInput(run, source, delivery, meter)
+          ? liveSpeechInput(run, source, delivery, meter, recognizer)
           : (samples) => run.stream?.(samples),
         () => finish("chat.live.capture", true),
         mode === "openai" ? 24000 : 16000,
@@ -334,34 +325,18 @@ export function useLiveGuidance(props: LiveContext) {
     setWords("");
     setMessage("");
   }
-  const startReason =
-    !props.submission ||
-    !supportsLiveSubmission(props.submission.mode, props.submission.planEnabled)
-      ? "config"
-      : !props.sessionId
-        ? "session"
-        : !plugin
-          ? "plugin"
-          : !allowed
-            ? "config"
-            : null;
-  const setupAction =
-    startReason === "session"
-      ? props.onCreateTask
-      : startReason === "plugin"
-        ? enablePlugin
-        : undefined;
-  const reason = !shortcut ? "shortcut" : startReason;
+  const reason = !shortcut ? "shortcut" : setup?.reason;
   return {
     native: mode !== "sentence",
+    localAsr,
+    partial,
     canStream: !!platform?.openGuidanceStream && channels.length > 0,
     channels,
     local,
     meter,
     system,
-    setupAction,
+    setup,
     startSystem: () => start(true),
-    startReason,
     mode,
     choose,
     model,

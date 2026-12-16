@@ -148,6 +148,7 @@ import { isAppleKeyboardPlatform } from "@/lib/keyboardShortcuts.js";
 import { usePrimaryFollowupModifier } from "@/v4/composer/usePrimaryFollowupModifier.js";
 import { consumeV4ComposerDraftWorkspaceTransferRequest } from "@/v4/composer/composerDraftWorkspaceTransfer.js";
 import { ComposerMcp } from "./composer/ComposerMcp.js";
+import type { SpeechRecognitionEngine } from "@/lib/funAsr.js";
 import { useDictation } from "@/hooks/useDictation.js";
 import { useComposerAttachments } from "@/v4/composer/useComposerAttachments.js";
 import type { ConversationDropTargetController } from "@/v4/composer/conversationDropTarget.js";
@@ -381,6 +382,7 @@ interface ConversationComposerProps {
   sessionId?: string | null;
   /** Skill catalog authority；草稿预热完成后为 prewarmSessionId，不改变 task/draft 身份。 */
   skillCatalogSessionId?: string | null;
+  speechRecognition: SpeechRecognitionEngine;
   openVoiceSetup?: boolean;
   onOpenVoiceTask?: () => void;
   /** draft 态无 snapshot，但仍可 createSession 首发。 */
@@ -510,6 +512,7 @@ function ConversationComposerImpl({
   sessionId = null,
   skillCatalogSessionId = sessionId,
   onOpenVoiceTask,
+  speechRecognition,
   openVoiceSetup,
   draftMode = false,
   draftConfig,
@@ -679,8 +682,14 @@ function ConversationComposerImpl({
       !probesOpen &&
       blockingRequestId === null,
     appendPlainText,
+    speechRecognition,
   );
   const voiceBusy = voice.state !== "idle";
+  const voiceButtonLabel = intl.formatMessage({
+    id: voice.state === "recording" ? "chat.voice.stop" : voice.local ? "chat.voice.localStart" : "chat.voice.start",
+  });
+  const voiceStatus = voice.error ?? (voice.local && voice.state === "transcribing" ? "localFinal" :
+    voice.local && voice.state === "asking" ? "localAsking" : voice.state);
   const selected = draftConfig?.modelSelection;
   const astraMedia =
     selected?.modelId === "openai/gpt-6.3-astra" &&
@@ -2206,12 +2215,8 @@ function ConversationComposerImpl({
             voice.state === "asking" ||
             voice.state === "transcribing"
           }
-          title={intl.formatMessage({
-            id: voice.state === "recording" ? "chat.voice.stop" : "chat.voice.start",
-          })}
-          aria-label={intl.formatMessage({
-            id: voice.state === "recording" ? "chat.voice.stop" : "chat.voice.start",
-          })}
+          title={voiceButtonLabel}
+          aria-label={voiceButtonLabel}
           onClick={voice.state === "recording" ? voice.stop : voice.start}
         >
           {voice.state === "recording" ? (
@@ -2480,6 +2485,8 @@ function ConversationComposerImpl({
           submission={submissionReady ? (createSubmissionFromComposer?.() ?? null) : null}
           canSubmit={!pending && routingAllowsSend && attachmentsReady && submissionReady}
           onCreateTask={!pending && attachmentsReady ? onOpenVoiceTask : undefined}
+          onSwitchMode={onSwitchMode}
+          speechRecognition={speechRecognition}
           onStop={onStop}
           onSendText={onSendText}
           attachmentPut={attachmentPut}
@@ -2582,10 +2589,19 @@ function ConversationComposerImpl({
                 </span>
               )}
               {intl.formatMessage(
-                { id: "chat.voice." + (voice.error ?? voice.state) },
+                { id: "chat.voice." + voiceStatus },
                 { seconds: voice.seconds },
               )}
             </span>
+            {voice.partial && (
+              <div
+                data-testid="voice-partial"
+                aria-live="polite"
+                className="order-last max-h-20 w-full overflow-auto break-words text-foreground-subtle"
+              >
+                {voice.partial}
+              </div>
+            )}
             {voice.state === "recording" ? (
               <div className="ml-auto flex items-center gap-1">
                 <Button type="button" data-testid="stop-voice" onClick={voice.stop}>

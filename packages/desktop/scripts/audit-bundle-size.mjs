@@ -23,7 +23,8 @@ const limitsMb = {
   default: 500,
   ".dmg": 500,
   ".zip": 500,
-  ".exe": 500,
+  // Windows 安装包额外携带量化模型和独立运行环境，压缩增量预算 280 MiB。
+  ".exe": 500 + 280,
   ".appimage": 500,
   ".deb": 500,
 };

@@ -146,10 +146,12 @@ test(
       assert.equal(await target.title(), "Isolated blue button");
       assert.equal(await page.evaluate(() => stats.sent.length), 0);
       assert.match(await id("panel").innerText(), /实时连接中断/u);
+      assert.ok(await id("expand").isVisible());
+      assert.equal(await page.evaluate(() => stats.mode), "setup");
       await page.evaluate(() => document.documentElement.classList.add("dark", "theme-zai-dark"));
       messages.length = 0;
       await open("openai");
-      await id("compact").click();
+      assert.equal(await page.evaluate(() => stats.mode), "preview");
       await id("arm").click();
       await wait(() => messages[0]?.type === "session.update");
       assert.equal(messages[0].session.tools[0].name, "forward_voice");

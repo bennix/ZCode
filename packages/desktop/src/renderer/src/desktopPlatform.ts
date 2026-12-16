@@ -157,6 +157,7 @@ export function createDesktopPlatform(options: {
     skipUpdateVersion: (version) => window.zcode.skipUpdateVersion?.(version) ?? Promise.resolve(),
     quitAndInstallUpdate: () => window.zcode.quitAndInstallUpdate(),
     getInstalledEditors: () => window.zcode.getInstalledEditors(),
+    funAsr: (request) => window.zcode.funAsr?.(request) ?? Promise.resolve({ state: "failed" }),
     openGuidanceStream: (request) =>
       window.zcode.openGuidanceStream?.(request) ?? Promise.resolve(false),
     sendGuidanceStream: (packet) => window.zcode.sendGuidanceStream?.(packet),

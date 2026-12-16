@@ -420,6 +420,7 @@ export const PlatformChannels = {
   CodeWorkbenchContext: "zcode:code-workbench-context",
   CodeWorkbenchContextAck: "zcode:code-workbench-context-ack",
   /** Renderer → Main：按 bundle id 获取系统应用图标 */
+  FunAsr: "zencode:fun-asr",
   GuidanceStreamOpen: "zencode:guidance-stream-open",
   GuidanceStreamSend: "zencode:guidance-stream-send",
   GuidanceStreamEvent: "zencode:guidance-stream-event",

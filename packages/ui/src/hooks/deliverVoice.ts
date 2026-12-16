@@ -13,7 +13,7 @@ export type Run = {
   armed: boolean;
   spoken?: string;
   reading?: boolean;
-  waiting?: { audio: Float32Array; route: string | null };
+  waiting?: { audio: Float32Array | Promise<string>; route: string | null };
   busy: boolean;
   stopStarted?: () => void;
   allowFrame: boolean;
@@ -36,7 +36,7 @@ export type Stage =
 export async function deliverVoice(
   run: Run,
   source: Source | null,
-  audio: Float32Array | string,
+  audio: Float32Array | string | Promise<string>,
   state: {
     current: {
       current: {
@@ -76,7 +76,9 @@ export async function deliverVoice(
     const result =
       typeof audio === "string"
         ? { text: audio }
-        : await service?.transcribeDictation(speechWave(audio));
+        : audio instanceof Float32Array
+          ? await service?.transcribeDictation(speechWave(audio))
+          : { text: await audio };
     if (!result) throw Error("service");
     if (signal.aborted) return;
     if ("error" in result) {
@@ -86,6 +88,10 @@ export async function deliverVoice(
     }
     const text = result.text.trim();
     setWords(text);
+    if (!text) {
+      setMessage("chat.voice.empty");
+      return;
+    }
     const decision = run.commands.decide(text, executing, performance.now());
     if (decision === "stop") {
       finish("chat.live.stopped", true);

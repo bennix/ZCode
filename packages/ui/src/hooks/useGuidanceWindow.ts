@@ -12,12 +12,8 @@ export function useGuidanceWindow(available: boolean, running: boolean, active: 
   const supported = available && !!platform?.setGuidanceWindow;
   const [small, setSmall] = useState(supported);
   const compact = supported && small;
-  const last = useRef(running);
+  // 监听失败、急停和正常停止都只回到准备状态。小窗生命周期由面板和显式展开操作决定。
   const mode = active ? "active" : running ? "preview" : "setup";
-  useLayoutEffect(() => {
-    if (last.current && !running) setSmall(false);
-    last.current = running;
-  }, [running]);
   useLayoutEffect(() => {
     const el = dialog.current;
     if (!el || !available) return;

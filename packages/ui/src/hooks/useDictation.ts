@@ -1,16 +1,35 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { useOptionalServices } from "@/hooks/useServices.js";
+import { useOptionalPlatform } from "./usePlatform.js";
+import { captureWindowAndVoice } from "@/lib/liveCapture.js";
+import { openFunAsr, funAsrError, type SpeechRecognitionEngine } from "@/lib/funAsr.js";
 import { decodeWave } from "@/lib/astraMedia.js";
 
-type Capture = { recorder?: MediaRecorder; stream?: MediaStream; timer?: number; clock?: number };
+type Capture = {
+  asr?: AbortController;
+  mic?: AbortController;
+  flush?: () => void;
+  recorder?: MediaRecorder;
+  stream?: MediaStream;
+  timer?: number;
+  clock?: number;
+};
 function release(c: Capture) {
+  c.mic?.abort();
   window.clearTimeout(c.timer);
   window.clearInterval(c.clock);
   if (c.recorder && c.recorder.state !== "inactive") c.recorder.stop();
   c.stream?.getTracks().forEach((track) => track.stop());
 }
 
-export function useDictation(scope: string, enabled: boolean, insert: (value: string) => void) {
+export function useDictation(
+  scope: string,
+  enabled: boolean,
+  insert: (value: string) => void,
+  engine: SpeechRecognitionEngine,
+) {
+  const platform = useOptionalPlatform();
+  const [partial, setPartial] = useState("");
   const providerSettingsService = useOptionalServices()?.providerSettingsService;
   const active = useRef<Capture | null>(null);
   const [state, setState] = useState<"idle" | "asking" | "recording" | "transcribing">("idle");
@@ -19,14 +38,16 @@ export function useDictation(scope: string, enabled: boolean, insert: (value: st
   const cancel = useCallback(() => {
     const capture = active.current;
     active.current = null;
+    capture?.asr?.abort();
     if (capture) release(capture);
+    setPartial("");
     setState("idle");
     setError(null);
   }, []);
-  useEffect(() => {
+  useLayoutEffect(() => {
     cancel();
     return cancel;
-  }, [scope, enabled, cancel]);
+  }, [scope, enabled, engine, cancel]);
 
   const start = useCallback(async () => {
     if (!enabled || active.current) return;
@@ -42,6 +63,52 @@ export function useDictation(scope: string, enabled: boolean, insert: (value: st
       }
     };
     try {
+      if (engine === "funasr") {
+        const asr = (c.asr = new AbortController());
+        const mic = (c.mic = new AbortController());
+        const stream = await openFunAsr(platform?.funAsr, asr.signal, setPartial, () =>
+          fail("localError"),
+        ).catch((err) => {
+          fail(funAsrError(err));
+          return null;
+        });
+        if (!stream || active.current !== c) return;
+        let audible = false;
+        await captureWindowAndVoice(
+          null,
+          null,
+          mic.signal,
+          (block) => {
+            if (!audible) audible = block.some((v) => Math.abs(v) > 0.012);
+            stream.push(block);
+          },
+          () => fail("invalid"),
+        );
+        if (active.current !== c) return;
+        const flush = () => {
+          if (mic.signal.aborted) return;
+          release(c);
+          setState("transcribing");
+          if (!audible) {
+            fail("empty");
+            return;
+          }
+          void stream.final().then((text) => {
+            if (active.current !== c) return;
+            if (!text) {
+              fail("empty");
+              return;
+            }
+            insert(text);
+            cancel();
+          });
+        };
+        c.flush = flush;
+        setState("recording");
+        c.clock = window.setInterval(() => setSeconds((s) => s + 1), 1000);
+        c.timer = window.setTimeout(flush, 60000);
+        return;
+      }
       if (!providerSettingsService) {
         fail("service");
         return;
@@ -104,12 +171,13 @@ export function useDictation(scope: string, enabled: boolean, insert: (value: st
     } catch {
       fail("permission");
     }
-  }, [enabled, providerSettingsService, insert, cancel]);
+  }, [enabled, engine, platform, providerSettingsService, insert, cancel]);
   const stop = useCallback(() => {
     if (active.current && state === "recording") {
+      if (active.current.flush) return active.current.flush();
       setState("transcribing");
       release(active.current);
     }
   }, [state]);
-  return { state, error, seconds, start, stop, cancel };
+  return { state, error, seconds, start, stop, cancel, partial, local: engine === "funasr" };
 }

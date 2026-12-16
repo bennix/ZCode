@@ -1,4 +1,4 @@
-import type { BrowserWindow, Rectangle } from "electron";
+import type { BrowserWindow, Rectangle, Screen } from "electron";
 import type { GuidanceWindowRequest } from "@zcode/shared";
 
 type Mode = GuidanceWindowRequest["mode"];
@@ -20,30 +20,48 @@ function place(bounds: Rectangle, area: Rectangle): Rectangle {
   };
 }
 
-// 只借用原窗口，拖动、预览与执行切换不能改写首次进入前的窗口状态。
+// 只借用原窗口，系统重新布局和阶段切换不能改写首次进入前的窗口状态。
 export function setGuidanceWindow(
   win: BrowserWindow,
   request: GuidanceWindowRequest,
-  workArea: (bounds: Rectangle) => Rectangle,
+  displays: Screen,
 ) {
   const existing = sessions.get(win);
   if (existing) return existing.id === request.id && existing.update(request.mode);
   if (request.mode === "restore" || win.isDestroyed()) return false;
   const normal = win.getNormalBounds();
+  const anchor = win.getBounds();
+  const workArea = (bounds: Rectangle) => displays.getDisplayMatching(bounds).workArea;
   const [minWidth = 0, minHeight = 0] = win.getMinimumSize();
   const full = win.isFullScreen(),
     maximized = win.isMaximized(),
     pinned = win.isAlwaysOnTop();
+  const shareSpaces = process.platform === "darwin" && !win.isVisibleOnAllWorkspaces();
   const wc = win.webContents;
   let mode: Mode = request.mode;
   let transition = false;
   let compact = false;
+  let positioning = false;
 
+  const preventDrag = (event: Electron.Event) => event.preventDefault();
+  const align = () => {
+    // setBounds 本身也会同步触发 move / resize，避免重入或在还原时抢回窗口。
+    if (compact && !positioning && mode !== "restore") update(mode);
+  };
   const dispose = () => {
     sessions.delete(win);
     win.removeListener("closed", dispose);
     win.removeListener("leave-full-screen", resume);
     win.removeListener("unmaximize", resume);
+    win.removeListener("will-move", preventDrag);
+    win.removeListener("will-resize", preventDrag);
+    win.removeListener("move", align);
+    win.removeListener("resize", align);
+    win.removeListener("restore", align);
+    win.removeListener("always-on-top-changed", align);
+    win.removeListener("enter-full-screen", align);
+    displays.removeListener("display-metrics-changed", align);
+    displays.removeListener("display-removed", align);
     wc.removeListener("render-process-gone", restore);
     wc.removeListener("did-start-navigation", navigate);
   };
@@ -68,6 +86,7 @@ export function setGuidanceWindow(
     if (mode === "restore") {
       try {
         if (compact) {
+          if (shareSpaces) win.setVisibleOnAllWorkspaces(false, { skipTransformProcessType: true });
           if (!pinned) win.setAlwaysOnTop(false);
           win.setMinimumSize(minWidth, minHeight);
           win.setBounds(place(normal, workArea(normal)));
@@ -86,30 +105,56 @@ export function setGuidanceWindow(
         win.setFullScreen(false);
         return true;
       }
-      if (win.isMaximized()) {
+      // macOS 将铺满工作区的普通窗口也判为最大化，此时 unmaximize 不发事件。
+      // 直接设定原生边界可退出 macOS 缩放；其余平台仍需先解除窗口管理器的最大化。
+      if (process.platform !== "darwin" && win.isMaximized()) {
         transition = true;
         win.once("unmaximize", resume);
         win.unmaximize();
         return true;
       }
-      const current = win.getBounds();
-      const area = workArea(current);
+      positioning = true;
+      const area = workArea(anchor);
       const zoom = Math.max(1, wc.getZoomFactor());
       const width = Math.round(424 * zoom),
         height = Math.round(heights[mode] * zoom);
-      const x = compact ? current.x : area.x + area.width - width - 18;
-      const y = compact ? current.y : area.y + 18;
+      const x = area.x + area.width - width - 18;
+      const y = area.y + 18;
       if (!compact) {
         compact = true;
         win.setMinimumSize(320, 156);
-        if (!pinned) win.setAlwaysOnTop(true, "floating");
+        if (shareSpaces)
+          win.setVisibleOnAllWorkspaces(true, {
+            visibleOnFullScreen: true,
+            skipTransformProcessType: true,
+          });
+        win.on("will-move", preventDrag);
+        win.on("will-resize", preventDrag);
+        win.on("move", align);
+        win.on("resize", align);
+        win.on("restore", align);
+        win.on("always-on-top-changed", align);
+        win.on("enter-full-screen", align);
+        displays.on("display-metrics-changed", align);
+        displays.on("display-removed", align);
       }
-      win.setBounds(place({ width, height, x, y }, area));
+      if (!win.isAlwaysOnTop()) win.setAlwaysOnTop(true, "floating");
+      const target = place({ width, height, x, y }, area);
+      const current = win.getBounds();
+      if (
+        current.x !== target.x ||
+        current.y !== target.y ||
+        current.width !== target.width ||
+        current.height !== target.height
+      )
+        win.setBounds(target);
       return true;
     } catch {
       transition = false;
       restore();
       return false;
+    } finally {
+      positioning = false;
     }
   };
   sessions.set(win, { id: request.id, update });

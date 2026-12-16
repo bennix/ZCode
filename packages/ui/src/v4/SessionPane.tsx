@@ -4471,6 +4471,9 @@ export function SessionPane({
       // 草稿 taskId 仍为 null，但 prewarm 已经拥有独立 AgentRuntime。
       // 只给 Skill catalog 下发 effective id，避免 UI 扫到 prewarm runtime 尚未加载的新 Skill。
       skillCatalogSessionId={effectiveSessionId}
+      speechRecognition={
+        platform?.isDesktopRuntime ? (sharedSettings?.speechRecognition ?? "funasr") : "zenmux"
+      }
       openVoiceSetup={openVoiceSetup}
       onOpenVoiceTask={
         !sessionId &&

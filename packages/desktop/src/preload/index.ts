@@ -812,6 +812,8 @@ contextBridge.exposeInMainWorld("zcode", {
     return () => ipcRenderer.removeListener(PlatformChannels.CodeWorkbenchContext, listener);
   },
   getInstalledEditors: () => ipcRenderer.invoke(PlatformChannels.GetInstalledEditors),
+  funAsr: (request: import("@zcode/shared").FunAsrRequest) =>
+    ipcRenderer.invoke(PlatformChannels.FunAsr, request),
   openGuidanceStream: (request: import("@zcode/shared").GuidanceStreamRequest) =>
     ipcRenderer.invoke(PlatformChannels.GuidanceStreamOpen, request),
   sendGuidanceStream: (packet: { id: string; data: string }) =>

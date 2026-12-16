@@ -1,0 +1,50 @@
+{
+  "funasr-onnx==0.4.12": {
+    "url": "https://files.pythonhosted.org/packages/6e/ec/7569a017ad399edae260f5f847eba7e6f53ffdffb88bcb31fb67b1fdad7f/funasr_onnx-0.4.12-py3-none-any.whl",
+    "sha256": "0db8888b80aac6dcef53c91fe900d217e93c805fa44888c8267de8a0273a8b3e"
+  },
+  "numpy==1.26.4": {
+    "url": "https://files.pythonhosted.org/packages/3f/6b/5610004206cf7f8e7ad91c5a85a8c71b2f2f8051a0c0c4d5916b76d6cbb2/numpy-1.26.4-cp311-cp311-win_amd64.whl",
+    "sha256": "cd25bcecc4974d09257ffcd1f098ee778f7834c3ad767fe5db785be9a4aa9cb2"
+  },
+  "onnxruntime==1.22.1": {
+    "url": "https://files.pythonhosted.org/packages/a8/01/e536397b03e4462d3260aee5387e6f606c8fa9d2b20b1728f988c3c72891/onnxruntime-1.22.1-cp311-cp311-win_amd64.whl",
+    "sha256": "f28a42bb322b4ca6d255531bb334a2b3e21f172e37c1741bd5e66bc4b7b61f03"
+  },
+  "kaldi-native-fbank==1.24.0": {
+    "url": "https://files.pythonhosted.org/packages/9d/bf/49f69459b307c0bab5cc62a16aba5c5301601b475d81772af9314fb9e0c7/kaldi_native_fbank-1.24.0-cp311-cp311-win_amd64.whl",
+    "sha256": "4deab0af81e4a90f153366308ca0b14165e86fd1275ec4c42aad59f13eae1123"
+  },
+  "lazy-loader==0.4": {
+    "url": "https://files.pythonhosted.org/packages/83/60/d497a310bde3f01cb805196ac61b7ad6dc5dcf8dce66634dc34364b20b4f/lazy_loader-0.4-py3-none-any.whl",
+    "sha256": "342aa8e14d543a154047afb4ba8ef17f5563baad3fc610d7b15b213b0f119efc"
+  },
+  "packaging==25.0": {
+    "url": "https://files.pythonhosted.org/packages/20/12/38679034af332785aac8774540895e234f4d07f7545804097de4b666afd8/packaging-25.0-py3-none-any.whl",
+    "sha256": "29572ef2b1f17581046b3a2227d5c611fb25ec70ca1ba8554b24b0e69331a484"
+  },
+  "jieba==0.42.1": {
+    "url": "https://files.pythonhosted.org/packages/c6/cb/18eeb235f833b726522d7ebed54f2278ce28ba9438e3135ab0278d9792a2/jieba-0.42.1.tar.gz",
+    "sha256": "055ca12f62674fafed09427f176506079bc135638a14e23e25be909131928db2"
+  },
+  "librosa==0.11.0": {
+    "url": "https://files.pythonhosted.org/packages/b5/ba/c63c5786dfee4c3417094c4b00966e61e4a63efecee22cb7b4c0387dda83/librosa-0.11.0-py3-none-any.whl",
+    "sha256": "0b6415c4fd68bff4c29288abe67c6d80b587e0e1e2cfb0aad23e4559504a7fa1"
+  },
+  "sentencepiece==0.2.1": {
+    "url": "https://files.pythonhosted.org/packages/32/b8/f709977f5fda195ae1ea24f24e7c581163b6f142b1005bc3d0bbfe4d7082/sentencepiece-0.2.1-cp311-cp311-win_amd64.whl",
+    "sha256": "82d9ead6591015f009cb1be1cb1c015d5e6f04046dbb8c9588b931e869a29728"
+  },
+  "pyyaml==6.0.3": {
+    "url": "https://files.pythonhosted.org/packages/da/e3/ea007450a105ae919a72393cb06f122f288ef60bba2dc64b26e2646fa315/pyyaml-6.0.3-cp311-cp311-win_amd64.whl",
+    "sha256": "9f3bfb4965eb874431221a3ff3fdcddc7e74e3b07799e0e84ca4a0f867d449bf"
+  },
+  "msvc-runtime==14.44.35112": {
+    "url": "https://files.pythonhosted.org/packages/ce/92/5a10262c2a489d5854f96d69e287923d6f720c4935dd26634deb7a5426e9/msvc_runtime-14.44.35112-cp311-cp311-win_amd64.whl",
+    "sha256": "aba7fbe71897d25ed53fbb7f391e9f50289378a8a9ae218ba18530c663448391"
+  },
+  "python==3.11.9": {
+    "url": "https://www.python.org/ftp/python/3.11.9/python-3.11.9-embed-amd64.zip",
+    "sha256": "009d6bf7e3b2ddca3d784fa09f90fe54336d5b60f0e0f305c37f400bf83cfd3b"
+  }
+}

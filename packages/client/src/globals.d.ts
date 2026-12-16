@@ -325,6 +325,7 @@ declare global {
       openCodeWorkbench(request: CodeWorkbenchRequest): Promise<{ url: string }>;
       onCodeWorkbenchContext(callback: (context: CodeWorkbenchContext) => void): () => void;
       /** 按兼容 bundle id 或结构化 locator 获取系统应用图标 */
+      funAsr?: import("@zcode/shared").IPlatformService["funAsr"];
       openGuidanceStream?: import("@zcode/shared").IPlatformService["openGuidanceStream"];
       sendGuidanceStream?: import("@zcode/shared").IPlatformService["sendGuidanceStream"];
       onGuidanceStream?: import("@zcode/shared").IPlatformService["onGuidanceStream"];

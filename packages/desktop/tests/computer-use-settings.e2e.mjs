@@ -1,3 +1,8 @@
+import {
+  applySpeechTestPreferences,
+  checkSpeechSettings,
+  prepareSpeech,
+} from "./fixtures/speech.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { access, mkdtemp, rm } from "node:fs/promises";
@@ -20,6 +25,7 @@ async function freePort() {
 
 test("fresh desktop exposes Computer Use settings and shares the plugin toggle", async () => {
   const root = await mkdtemp(join(tmpdir(), "zencode-cua-settings-e2e-"));
+  if (process.env.ZEN_FUNASR_ROOT) await prepareSpeech(root, false, true);
   const port = await freePort();
   const requestedExecutable = process.env.ZENCODE_PACKAGED_APP_PATH?.trim();
   const packagedExecutable = requestedExecutable
@@ -83,6 +89,7 @@ test("fresh desktop exposes Computer Use settings and shares the plugin toggle",
     await page
       .getByRole("heading", { name: /^(?:欢迎来到 ZenCode|Welcome to ZenCode)$/ })
       .waitFor();
+    await applySpeechTestPreferences(page);
     await page.getByText(/^(?:暂时跳过|Skip for now)$/).click();
     for (let step = 0; step < 3; step++) {
       await page.getByText(/^(?:跳过|Skip)$/).click();
@@ -100,6 +107,7 @@ test("fresh desktop exposes Computer Use settings and shares the plugin toggle",
       .getByRole("button", { name: /^(?:设置|Settings)$/ })
       .first()
       .click();
+    await checkSpeechSettings(page, join(root, "home", ".zcode", "v2"));
     await page
       .getByText(/^(?:电脑控制|Computer Use)$/)
       .last()

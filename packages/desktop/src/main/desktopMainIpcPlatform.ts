@@ -40,6 +40,7 @@ import { resolveDesktopWindowChromeState } from "./desktopWindowChromeState.js";
 import { handleWindowUnreadCountSync } from "./desktopWindowLifecycle.js";
 import { captureWindowScreenshot, openPathInFileManager } from "./desktopMainIpcHelpers.js";
 import { searchDuckDuckGo } from "./duckduckgoSearch.js";
+import { registerFunAsrIpc } from "./funAsrIpc.js";
 import { registerGuidanceIpc } from "./desktopGuidanceIpc.js";
 import { registerCuaPermissionIpcHandlers } from "./desktopCuaPermissionIpc.js";
 import {
@@ -326,6 +327,7 @@ export function registerPlatformIpcHandlers(options: {
   );
 
   registerGuidanceIpc();
+  registerFunAsrIpc();
   registerCuaPermissionIpcHandlers({
     logger: options.logger,
     currentApplicationLocale: options.currentApplicationLocale,

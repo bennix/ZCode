@@ -4,11 +4,12 @@
 
 ```
 选择/粘贴/拖入 → Composer 本地解码 → V4 附件上传 → CommandInbox → core 媒体校验 → Responses input_audio.audio_url
-开始 → Composer 持有麦克风 → 停止并释放 → ProviderSettingsService → Qwen ASR → 当前草稿插入文字
+桌面默认 → 本机 FunASR 流式预览 → 停止并释放 → 仅将定稿追加至当前草稿
+备选或 Web → Composer 持有麦克风 → 停止并释放 → ProviderSettingsService → Qwen ASR → 当前草稿插入文字
 取消/切换/卸载 → 释放麦克风并丢弃过期结果
 ```
 
-听写在各聊天模型可用，单次最多 60 秒，主动开始才请求麦克风权限，主动停止或到时才上传。Host 只使用已配置 ZenMux 凭据，通过现有网络传输调用固定 /audio/transcriptions，JSON input_audio.data 为无前缀 Base64，模型固定 qwen/qwen-audio-3.1-asr-flash。录音只用于转写，不存会话。失败可重试，不自动发送、覆盖草稿或重放录音。不记录密钥、音频和识别内容。输入框拥有本次操作代号，切换工作区或会话后不能写回。
+听写在各聊天模型可用，单次最多 60 秒，主动开始才请求麦克风权限，仅选择云端时主动停止或到时才上传。云端 Host 只使用已配置 ZenMux 凭据，通过现有网络传输调用固定 /audio/transcriptions，JSON input_audio.data 为无前缀 Base64，模型固定 qwen/qwen-audio-3.1-asr-flash。录音只用于转写，不存会话。失败可重试，不自动发送、覆盖草稿或重放录音。不记录密钥、音频和识别内容。输入框拥有本次操作代号，切换工作区或会话后不能写回。
 
 附件只复用现有上传、持久化、桌面连续与手机可恢复交付链路，不引入第二队列。仅有效 WAV 进入音频块，模型不支持时按媒体策略省略。验证真实合成语音、模拟协议、混合输入、取消、错误、重复点击、切换和空草稿。封装需声明 macOS 麦克风用途及权限。
 
@@ -46,3 +47,47 @@
 ```
 
 验证在浅色窄屏提前停止、音轨已结束、草稿保留，取消录音不会触发识别，深色工具栏的停止图标可见。
+
+## 桌面语音转写引擎
+
+通用设置的 speechRecognition 由 SettingService 保存，桌面默认 funasr，手动选择 zenmux 后才使用旧的 Qwen ASR。影响输入框听写与实时协作分句，不改变聊天模型、附件或实验性原生通话。Web 保持原有云端听写及提示。引擎变化时取消当前采集，绝不向另一引擎补发音频。
+
+- 本地使用 [FunASR](https://github.com/modelscope/FunASR) 的 funasr-onnx 0.4.12 和 ModelScope 上 iic/speech_paraformer-large_asr_nat-zh-cn-16k-common-vocab8404-online-onnx。Windows 正式包随附运行环境和模型，其他桌面环境首次可从设置显式安装独立环境和约 238 MB 的量化模型，固定下载地址并校验 SHA-256。单独安装的环境就绪后仍可从设置手动检查并修复，复用通过校验的模型文件，并重新验证启动。缺依赖、网络失败、校验失败和运行错误明确提示。已安装后离线推理，不在应用启动时下载或打开设备。
+- IPlatformService.funAsr 是桌面本机请求入口。Main 仅为主应用主 frame 调度固定的独立 Python 工作进程，每窗口最多一个识别实例，启动、安装要求前台。按 sender 与随机 id 验证，单请求最多 9600 个 16 kHz 单声道 PCM16 采样。消息按序有界，结束一条清空模型 cache 与前端特征。关闭、重载、异常、超时和取消释放进程；不保存音频、文本或向日志输出识别内容。
+- UI hook 持有采集和分块顺序，仅最新一轮的中间结果在输入区中显示，未定稿文字不写入编辑器。停止先释放话筒，再刷新尾块并仅追加一次定稿。取消、切换任务、改选引擎或失败均丢弃未提交文字。无网络自动回退。
+
+```mermaid
+sequenceDiagram
+  participant U as 用户
+  participant C as Composer
+  participant M as Desktop Main
+  participant F as Paraformer
+  U->>C: 主动听写 / 开始协作
+  C->>M: start(本次 id)
+  M->>F: 启动本机模型
+  loop 录音有效
+    C->>M: chunk(PCM16，每 600 ms)
+    M->>F: 采用本句缓存
+    F-->>C: 中间文字，仅作预览
+  end
+  C->>M: final(尾块)
+  F-->>C: 定稿并清空本句缓存
+  C->>C: 核对当前身份后插入草稿 / 复用协作提交
+  C->>M: stop(本次 id)，终止进程
+```
+
+验收使用合成中文语音、模拟 IPC 和独立 Electron 窗口。覆盖默认值和设置保存、实时出字、短尾块、空音频、连续两句、停止、取消、旧回执、不自动走云、云端备选和原草稿保留。
+
+### Windows 随包离线转写
+
+Windows x64 和 Windows 11 ARM64 的安装包均内置 x64 CPython、应用本地 VC 运行库、FunASR、CPU 推理所用依赖及完整量化中文模型。NumPy 1.26.4 等依赖缺少 Windows ARM64 二进制包，ARM64 版桌面仍为原生应用，仅识别进程通过 Windows 11 x64 应用兼容层运行。云端转写无需该进程。
+
+- 打包阶段按固定 SHA-256 校验独立资源，在生成 Windows 安装清单前写入 resources/funasr/online-onnx-v1。两个架构均校验 x64 文件及运行依赖，Windows 构建机直接用随包解释器和合成普通话验证转写。依赖缺失、模型错误或测试失败时打包失败。为离线资源单列 Windows 安装包增量预算。
+- 已安装的 Windows 桌面端仅从应用资源读取识别环境，不查找系统 Python、uv，不运行 pip 或下载模型，不写入安装目录。设置显示「已内置」，文件缺失时提示修复应用或手动选云端。开发态仍可通过 uv 或兼容的 x64 Python 3.10–3.12 安装独立环境。Mac 和 Linux 的安装方式不变。
+
+```
+Windows 打包 → 下载并校验锁定资源 → 解包至应用资源目录 → 合成语音离线自检 → 安装清单与安装器
+首次听写 → Main 选择随包资源 → 独立解释器读取内置中文模型 → 本地分块与定稿
+```
+
+验收覆盖系统 Python 缺失、安装目录含中文或空格、两种 Windows 架构及资源残缺。在没有 Windows 环境时，依赖解析、资源打包和路径测试与真机运行分别报告。

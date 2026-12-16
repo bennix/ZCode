@@ -1,6 +1,12 @@
+import {
+  applySpeechTestPreferences,
+  checkLocalDictation,
+  focusDesktop,
+  prepareSpeech,
+} from "./fixtures/speech.mjs";
 import assert from "node:assert/strict";
-import { spawn, execFile } from "node:child_process";
-import { promisify } from "node:util";
+import { spawn } from "node:child_process";
+
 import electron from "electron";
 import { access, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
@@ -26,7 +32,12 @@ test("dictation cancellation, keyboard focus and MCP selection preserve the draf
 test("local blank task stays in live setup, microphone starts only on consent and stops during countdown", () =>
   runDesktop(true));
 
-async function runDesktop(voiceTask) {
+test(
+  "FunASR on device previews real synthetic speech, commits once and previews live commands",
+  { skip: !process.env.ZEN_FUNASR_PCM || !process.env.ZEN_FUNASR_ROOT },
+  () => runDesktop(true, true),
+);
+async function runDesktop(voiceTask, local = false) {
   const root = await mkdtemp(join(tmpdir(), "zen-voice-e2e-"));
   const port = await freePort();
   const requestedExecutable = process.env.ZENCODE_PACKAGED_APP_PATH?.trim();
@@ -48,39 +59,7 @@ async function runDesktop(voiceTask) {
     join(configDir, "config.json"),
     JSON.stringify({ mcp: { servers: { lab: server, hidden: { ...server, enabled: false } } } }),
   );
-  if (voiceTask) {
-    const dir = join(root, "data", ".zcode", "v2");
-    await mkdir(dir, { recursive: true });
-    const modelId = "openai/gpt-6.3-astra";
-    const providerId = "zenmux";
-    const provider = {
-      providerId,
-      templateId: providerId,
-      providerName: "ZenMux",
-      config: {
-        group: "standard-personal",
-        access: { type: "api-key", apiKey: "fixture-only" },
-        api: { modelApiTypes: {} },
-        personalModelIds: [modelId],
-        modelOrder: [modelId],
-      },
-    };
-    const rules = {
-      providerModelRules: [{ providerId, modelId, config: { enabled: true } }],
-      manualProviderModelRules: [],
-    };
-    await writeFile(
-      join(dir, "provider_config.json"),
-      JSON.stringify({
-        schemaVersion: 1,
-        config: {
-          providerOrder: [providerId],
-          providerConfigRules: { providerRules: [provider] },
-          modelConfigRules: rules,
-        },
-      }),
-    );
-  }
+  await prepareSpeech(root, voiceTask, local);
   const child = spawn(
     packagedExecutable || electron,
     [
@@ -138,12 +117,7 @@ async function runDesktop(voiceTask) {
       ? page.getByText(/^(?:跳过|Skip)$/)
       : page.getByRole("heading", { name: /^(?:欢迎来到 ZenCode|Welcome to ZenCode)$/ });
     await welcome.waitFor();
-    if (process.env.ZENCODE_TEST_APP_LANG === "zh-CN") {
-      // macOS 的系统语言可能覆盖 --lang，隔离 profile 需要在首个组件挂载前显式选择语言。
-      await page.addInitScript(() => localStorage.setItem("zcode-locale-preference", "zh-CN"));
-      await page.reload({ waitUntil: "domcontentloaded" });
-      await welcome.waitFor();
-    }
+    await applySpeechTestPreferences(page);
     if (!voiceTask) await page.getByText(/^(?:暂时跳过|Skip for now)$/).click();
     for (let step = 0; step < 3; step++) {
       await page.getByText(/^(?:跳过|Skip)$/).click();
@@ -154,17 +128,34 @@ async function runDesktop(voiceTask) {
     await editor.fill("Test draft");
     const guidance = page.getByTestId("composer-live").first();
     const boundsBefore = await page.evaluate(() => [window.outerWidth, window.outerHeight]);
-    await page.bringToFront();
-    await page.waitForFunction(() => document.hasFocus());
+    if (voiceTask && process.platform === "darwin")
+      assert.ok(
+        await page.evaluate(
+          () =>
+            Math.abs(outerWidth - screen.availWidth) <= 1 &&
+            Math.abs(outerHeight - screen.availHeight) <= 1,
+        ),
+      );
+    await focusDesktop(page, child.pid);
+    if (local) await checkLocalDictation(page, mic, editor, child.pid);
     await guidance.click();
     await page.getByTestId("live-list").waitFor();
     assert.equal(await page.getByTestId("live-arm").count(), 0);
     const compact = page.getByTestId("live-panel");
     const waitCompact = () =>
       page
-        .waitForFunction(() => window.outerWidth < 480 && window.outerHeight < 400, undefined, {
-          timeout: 6000,
-        })
+        .waitForFunction(
+          (checkAnchor) =>
+            window.outerWidth < 480 &&
+            window.outerHeight < 400 &&
+            (!checkAnchor ||
+              (Math.abs(screenX + outerWidth - screen.availLeft - screen.availWidth + 18) <= 1 &&
+                Math.abs(screenY - screen.availTop - 18) <= 1)),
+          process.platform === "darwin",
+          {
+            timeout: 6000,
+          },
+        )
         .catch(async (error) => {
           const state = await compact.evaluate((el) => ({
             modal: el.matches(":modal"),
@@ -181,6 +172,11 @@ async function runDesktop(voiceTask) {
       assert.equal(await compact.getAttribute("aria-label"), "实时协作");
     if (voiceTask) {
       await page.evaluate(() => {
+        window.expandedDuringSetup = false;
+        window.addEventListener("resize", () => {
+          if (outerWidth >= 480) window.expandedDuringSetup = true;
+        });
+        if (window.speechDone !== undefined) return;
         const ac = new AudioContext(),
           dest = ac.createMediaStreamDestination(),
           source = ac.createOscillator(),
@@ -210,26 +206,13 @@ async function runDesktop(voiceTask) {
         .waitFor({ timeout: 8500 });
       if (/Enable computer control|启用控制电脑/.test(await start.innerText())) await start.click();
       await waitCompact();
-      assert.equal(await page.evaluate(() => !!window.testVoiceTrack), false);
-      // CDP 中页面获得焦点不代表原生窗口已激活。只激活本次隔离进程，保留 Main 的真实急停门禁。
-      if (process.platform === "darwin") {
-        await promisify(execFile)("osascript", [
-          "-l",
-          "JavaScript",
-          "-e",
-          `ObjC.import("AppKit");
-          const targetPid = ${child.pid};
-          if ($.NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier !== targetPid) {
-            const fixtureApp = $.NSRunningApplication.runningApplicationWithProcessIdentifier(targetPid);
-            if (!fixtureApp.activateWithOptions($.NSApplicationActivateIgnoringOtherApps)) throw new Error("Cannot focus isolated test app");
-          }`,
-        ]);
-      }
-      await page.bringToFront();
-      await page.waitForFunction(() => document.hasFocus());
-      await start
-        .filter({ hasText: /Listen and run commands|开始监听并执行/ })
-        .click({ timeout: 8000 });
+      assert.equal(await page.evaluate(() => window.testVoiceTrack?.readyState === "live"), false);
+      await focusDesktop(page, child.pid);
+      const listen = start.filter({ hasText: /Listen and run commands|开始监听并执行/ });
+      await listen.and(page.locator(":enabled")).waitFor({ timeout: 8000 });
+      if (process.env.ZEN_LIVE_SHOTS)
+        await page.screenshot({ path: process.env.ZEN_LIVE_SHOTS + "/ready.png" });
+      await listen.click({ timeout: 8000 });
       await page
         .getByTestId("live-wave")
         .waitFor({ timeout: 5000 })
@@ -242,12 +225,44 @@ async function runDesktop(voiceTask) {
             { cause: error },
           );
         });
-      await page.evaluate(() => window.beep());
+      if (local) {
+        await page.evaluate(() => window.playFixture());
+        await page
+          .getByTestId("live-partial")
+          .filter({ hasText: /浏览器|搜索|复旦|大学/ })
+          .waitFor({ timeout: 7500 })
+          .catch(async (err) => {
+            throw Error(
+              JSON.stringify(
+                await page.evaluate(() => ({
+                  done: window.speechDone,
+                  track: window.testVoiceTrack.readyState,
+                  preview: document.querySelector("[data-testid=live-partial]")?.textContent.length,
+                  countdown: !!document.querySelector("[data-testid=live-countdown]"),
+                })),
+              ),
+              { cause: err },
+            );
+          });
+        if (process.env.ZEN_LIVE_SHOTS)
+          await page.screenshot({ path: process.env.ZEN_LIVE_SHOTS + "/funasr.png" });
+        await page.waitForFunction(() => window.speechDone);
+      } else await page.evaluate(() => window.beep());
       await page.getByTestId("live-countdown").waitFor({ timeout: 3000 });
+      await waitCompact();
       if (process.env.ZEN_LIVE_SHOTS)
         await page.screenshot({ path: process.env.ZEN_LIVE_SHOTS + "/desktop-wave.png" });
       await page.getByTestId("live-stop").click();
       assert.equal(await page.evaluate(() => window.testVoiceTrack.readyState), "ended");
+      await page.getByTestId("live-close").waitFor();
+      await waitCompact();
+      assert.ok(await compact.evaluate((el) => el.matches(":modal")));
+      assert.equal(await page.evaluate(() => window.expandedDuringSetup), false);
+      await page.getByTestId("live-close").click();
+      await page.waitForFunction(
+        ([width, height]) => outerWidth === width && outerHeight === height,
+        boundsBefore,
+      );
       assert.equal(await editor.innerText(), "Test draft");
       return;
     }

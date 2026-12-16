@@ -12,7 +12,7 @@ export function speechWave(samples: Float32Array) {
 // Electron 只接受用户选定的窗口源。不要退回 getDisplayMedia 的默认整屏或摄像头。
 export async function captureWindowAndVoice(
   id: string | null,
-  video: HTMLVideoElement,
+  video: HTMLVideoElement | null,
   signal: AbortSignal,
   onSamples: (samples: Float32Array) => void,
   onEnded: () => void,
@@ -26,8 +26,8 @@ export async function captureWindowAndVoice(
     input.onaudioprocess = null;
     input.disconnect();
     void context.close();
-    video.pause();
-    video.srcObject = null;
+    video?.pause();
+    if (video) video.srcObject = null;
     for (const stream of streams)
       for (const track of stream.getTracks()) {
         track.removeEventListener("ended", onEnded);
@@ -50,6 +50,7 @@ export async function captureWindowAndVoice(
   signal.throwIfAborted();
   // 跨应用模式仅录音，界面由现有电脑工具在执行时按需读取。
   if (id !== null) {
+    if (!video) throw Error("window");
     const screen = await open({
       audio: false,
       video: {

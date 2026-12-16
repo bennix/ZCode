@@ -1,0 +1,25 @@
+{
+  "model": "iic/speech_paraformer-large_asr_nat-zh-cn-16k-common-vocab8404-online-onnx",
+  "files": {
+    "am.mvn": {
+      "size": 11203,
+      "sha256": "29b3c740a2c0cfc6b308126d31d7f265fa2be74f3bb095cd2f143ea970896ae5"
+    },
+    "config.yaml": {
+      "size": 2940,
+      "sha256": "35e6bf41f8c7eaf9a0f787af7fdc8fc5ed75fa8009ade7d3c2f3ef5bce20c648"
+    },
+    "decoder_quant.onnx": {
+      "size": 71867274,
+      "sha256": "873d21ee80c7345bfc27944b843699fe16bba021fd020747d38aef2dfc103681"
+    },
+    "model_quant.onnx": {
+      "size": 166350528,
+      "sha256": "dd4121cf45102018c26f9256f0b862df416edfcd06b0863ef4ce378a63c7d5e2"
+    },
+    "tokens.json": {
+      "size": 93676,
+      "sha256": "2b20c2b12572d682afff84ce1c8d560f67b8b32a4c1f21567411d141ed352127"
+    }
+  }
+}

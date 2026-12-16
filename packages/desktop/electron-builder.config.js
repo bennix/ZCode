@@ -1,4 +1,5 @@
 import { verifyWorkbenchBundle, stageWorkbenchBundle } from "./scripts/prepare-code-workbench.mjs";
+import { stageWindowsFunAsr } from "./scripts/windows-funasr.mjs";
 import { signBundledNativeFiles } from "./scripts/sign-bundled-native.mjs";
 /* eslint-disable max-lines -- Electron Builder config keeps related packaging hooks together so build order stays explicit. */
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -639,6 +640,10 @@ export default {
       assertPackagedOfficeRuntime(context),
     );
     if (actualWindowsTarget) {
+      // 先加入独立的离线转写环境，保证安装、升级与卸载清单覆盖同一批文件。
+      await runTimedAsync("afterPack:stageWindowsFunAsr", () =>
+        stageWindowsFunAsr(resolvePackagedResourcesDir(context)),
+      );
       await runTimedAsync("afterPack:writeWindowsInstallManifest", () =>
         writeWindowsInstallManifest(context),
       );

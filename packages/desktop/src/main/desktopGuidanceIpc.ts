@@ -42,7 +42,7 @@ export function registerGuidanceIpc() {
     const win = BrowserWindow.fromWebContents(sender);
     // 原窗口可见时 Web 内容已可点击，但 macOS 的窗口焦点可能尚未同步。只调整自身尺寸不涉及媒体权限。
     if (!win || (!isGuidanceWindow(win) && !win.isVisible())) return false;
-    return setGuidanceWindow(win, request, (bounds) => screen.getDisplayMatching(bounds).workArea);
+    return setGuidanceWindow(win, request, screen);
   });
   ipcMain.handle(PlatformChannels.GuidanceWindows, async (event) => {
     if (!allowed(event)) return [];

@@ -407,6 +407,16 @@ export interface EmbeddedBrowserDataClearResult {
   error?: string;
 }
 
+export type FunAsrRequest =
+  | { op: "status" | "install" }
+  | { op: "start" | "stop"; id: string }
+  | { op: "chunk"; id: string; pcm: Int16Array; final: boolean };
+export type FunAsrReply = {
+  state: "ready" | "missing" | "installing" | "python" | "download" | "failed" | "busy"
+    | "bundleReady" | "bundleDamaged";
+  text?: string;
+};
+
 export interface GuidanceStreamRequest {
   id: string;
   provider: "gemini" | "openai";
@@ -667,6 +677,9 @@ export interface IPlatformService {
 
   /** 打开外部 URL（用于 OAuth 跳转浏览器） */
   openExternal(url: string): void;
+
+  /** 桌面本地语音识别，作用域限定在发起窗口。 */
+  funAsr?(request: FunAsrRequest): Promise<FunAsrReply>;
 
   /** 仅限本机桌面。只列窗口，不取画面。急停绑定一次预览的随机 id。 */
   openGuidanceStream?(request: GuidanceStreamRequest): Promise<boolean>;

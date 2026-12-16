@@ -92,7 +92,8 @@ test("window preview is inert, explicit speech uses existing session, interrupt 
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
     await id("preview").waitFor();
-    await page.waitForFunction(() => stats.mode === "restore");
+    await page.waitForFunction(() => stats.mode === "setup");
+    assert.ok(await id("expand").isVisible());
     assert.deepEqual(
       await page.evaluate(() => [
         stats.stops,
@@ -167,6 +168,37 @@ test("window preview is inert, explicit speech uses existing session, interrupt 
   }
 });
 
+test("compact setup explains the current permission gate without starting capture", async () => {
+  const browser = await chromium.launch({ channel: "chrome", headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 424, height: 310 } });
+    page.setDefaultTimeout(4000);
+    await installGuidanceFixture(page);
+    const start = page.getByTestId("live-system-start");
+    await start.waitFor();
+    await page.evaluate(() => window.setVoiceDraft({ mode: "yolo", planEnabled: true }));
+    await start.filter({ hasText: /Exit Plan/ }).click();
+    await start.filter({ hasText: /Ask before changes/ }).click();
+    await start.filter({ hasText: /Listen and run commands/ }).waitFor();
+    await page.evaluate(() => {
+      window.changeLocale("zh-CN");
+      window.setTaskMode("yolo");
+    });
+    await page.getByText(/当前任务仍处于完全访问/).waitFor();
+    assert.ok(await start.isDisabled());
+    assert.ok(await page.getByTestId("live-expand").isVisible());
+    assert.deepEqual(
+      await page.evaluate(() => [stats.tracks.length, stats.mode, stats.sent.length]),
+      [0, "setup", 0],
+    );
+    await page.evaluate(() => window.setTaskMode("build"));
+    await start.and(page.locator(":enabled")).waitFor();
+    assert.equal(await page.evaluate(() => stats.tracks.length), 0);
+  } finally {
+    await browser.close();
+  }
+});
+
 test("automatic cross-app control listens through pauses, shows live activity and sends once per phrase", async () => {
   const browser = await chromium.launch({ channel: "chrome", headless: true });
   try {
@@ -189,7 +221,8 @@ test("automatic cross-app control listens through pauses, shows live activity an
       .waitFor();
     assert.equal(await page.evaluate(() => stats.tracks.length), 0);
     await page.evaluate(() => (window.conflict = false));
-    await id("compact").click();
+    assert.ok(await id("expand").isVisible());
+    assert.equal(await page.evaluate(() => stats.mode), "setup");
     await id("system-start").click();
     await id("wave").waitFor();
     assert.deepEqual(await page.evaluate(() => [stats.queries, stats.tracks.map((t) => t.kind)]), [
@@ -261,6 +294,8 @@ test("automatic cross-app control listens through pauses, shows live activity an
     await page.evaluate(() => speak("不要发送"));
     await id("countdown").waitFor();
     await id("stop").click();
+    await page.waitForFunction(() => stats.mode === "setup");
+    assert.ok(await id("expand").isVisible());
     assert.deepEqual(
       await page.evaluate(() => [
         stats.asr,
@@ -270,6 +305,48 @@ test("automatic cross-app control listens through pauses, shows live activity an
       [3, 2, true],
     );
     assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("local streaming previews, submits only the final phrase after silence and discards an interrupted phrase", async () => {
+  const browser = await chromium.launch({ channel: "chrome", headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 390, height: 360 } });
+    page.setDefaultTimeout(10000);
+    await page.addInitScript(() => {
+      window.useLocal = true;
+    });
+    await installGuidanceFixture(page);
+    const id = (name) => page.getByTestId("live-" + name);
+    await id("system-start").click();
+    await id("wave").waitFor();
+    await page.evaluate(() => window.speak("test"));
+    await id("partial").filter({ hasText: "中间结果" }).waitFor();
+    assert.deepEqual(
+      await page.evaluate(() => [stats.asr, stats.sent.length, stats.finals ?? 0]),
+      [0, 0, 0],
+    );
+    await page.waitForFunction(() => stats.sent.length === 1);
+    const text = await page.evaluate(() => stats.sent[0].t);
+    assert.match(text, /打开日历/);
+    assert.doesNotMatch(text, /中间结果/);
+    await id("partial").waitFor({ state: "hidden" });
+    await page.evaluate(() => window.speak("interrupt"));
+    await id("partial").waitFor();
+    await id("stop").click();
+    await page.waitForFunction(() => !stats.localId);
+    assert.deepEqual(
+      await page.evaluate(() => [
+        stats.asr,
+        stats.finals,
+        stats.sent.length,
+        stats.uploads,
+        stats.tracks.every((t) => t.readyState === "ended"),
+      ]),
+      [0, 1, 1, 0, true],
+    );
   } finally {
     await browser.close();
   }

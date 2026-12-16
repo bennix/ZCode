@@ -204,6 +204,8 @@ export type {
   EditorInfo,
   BrowserViewSurfaceScaleMode,
   WindowControlsOverlayReadyPayload,
+  FunAsrRequest,
+  FunAsrReply,
   GuidanceStreamRequest,
   GuidanceStreamEvent,
   GuidanceWindowRequest,

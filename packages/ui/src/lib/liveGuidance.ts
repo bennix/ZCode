@@ -16,13 +16,20 @@ export class SpeechGate {
   get silenceMs() {
     return this.voiced >= 3 ? (this.quietSamples * 1000) / WAVE_RATE : 0;
   }
-  push(block: Float32Array): Float32Array | "long" | null {
+  push(
+    block: Float32Array,
+    stream?: (samples: Float32Array) => void,
+  ): Float32Array | "final" | "long" | null {
     if (!block.length) return null;
     let power = 0;
     for (const value of block) power += value * value;
     this.level = Math.sqrt(power / block.length);
     const audible = this.level > 0.012;
-    this.blocks.push(block.slice());
+    // 本地推理已消费的块无需再整句拼接；稀疏噪声不能积攒数秒音频，挤满串行队列。
+    if (!stream || this.voiced < 3) {
+      this.blocks.push(block.slice());
+      if (stream && this.blocks.length > 9) this.blocks.shift();
+    }
     if (!audible && !this.voiced) {
       if (this.blocks.length > 2) this.blocks.shift();
       return null;
@@ -38,6 +45,13 @@ export class SpeechGate {
     }
     // 结尾的五秒等待不占指令时长，句中停顿仍计入。禁止在达到上限时发送半句。
     const long = this.length - this.quietSamples > 60 * WAVE_RATE;
+    // 第三个有声块确认有效发声后再送入本地流，补回开头。尾部仅需少量静音，不发送整段等待。
+    if (stream && !long && this.voiced >= 3) {
+      if (audible && this.voiced === 3) {
+        this.blocks.forEach(stream);
+        this.blocks = [];
+      } else if (audible || this.quietSamples <= WAVE_RATE * 0.6) stream(block);
+    }
     if (!long && this.quietSamples * 1000 <= SILENCE_MS * WAVE_RATE) return null;
     const words = this.voiced;
     const blocks = this.blocks.slice(0, this.blocks.length - Math.max(0, this.quietBlocks - 2));
@@ -45,6 +59,7 @@ export class SpeechGate {
     this.length = this.voiced = this.quietSamples = this.quietBlocks = 0;
     if (long) return "long";
     if (words < 3) return null;
+    if (stream) return "final";
     const result = new Float32Array(blocks.reduce((n, part) => n + part.length, 0));
     let offset = 0;
     for (const part of blocks) {
