@@ -1,17 +1,31 @@
+import { useLayoutEffect, useState } from "react";
+import { SkyDiveCommand } from "./SkyDiveCommand.js";
+import { SkyDiveModelPicker, type SkyDiveModels } from "./SkyDiveModelPicker.js";
+import { SkyDiveMark } from "./SkyDiveMark.js";
 import { LiveGuidanceSetup } from "./LiveGuidanceSetup.js";
 import { LiveVoiceMeter } from "./LiveVoiceMeter.js";
 import { LiveTaskActivity } from "./LiveTaskActivity.js";
 import { useGuidanceWindow } from "@/hooks/useGuidanceWindow.js";
-import { Maximize2, PictureInPicture2, AudioLines, ScanEye, Square, X } from "lucide-react";
+import { Maximize2, PictureInPicture2, AudioLines, Square, X } from "lucide-react";
 import { Button } from "@/components/ui/button.js";
 import { useLiveGuidance, type LiveContext } from "@/hooks/useLiveGuidance.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { cn } from "@/components/lib/utils.js";
 
 export function LiveGuidance(
-  props: LiveContext & { onClose: () => void; insert: (value: string) => void },
+  props: LiveContext & {
+    models: SkyDiveModels;
+    initialText?: string;
+    reveal?: number;
+    onClose: () => void;
+    insert: (value: string) => void;
+  },
 ) {
   const g = useLiveGuidance(props);
+  const [text, setText] = useState(props.initialText ?? "");
+  useLayoutEffect(() => {
+    if (g.stage === "tracking") setText("");
+  }, [g.stage]);
   const { intl } = useZCodeIntl();
   const t = (name: string) => intl.formatMessage({ id: "chat.live." + name });
 
@@ -19,10 +33,21 @@ export function LiveGuidance(
   const running = g.stage !== "idle";
   const ready = running && g.stage !== "asking";
   const streaming = g.native && ready && g.stage !== "listening";
-  const w = useGuidanceWindow(g.available, running, g.armed || streaming);
+  const w = useGuidanceWindow(g.available, running, g.armed || streaming || g.single, props.reveal);
   if (!g.available) return null;
   const compactCall = w.compact && streaming;
   const { setup } = g;
+  const read = !g.native && ((!running && !setup) || (ready && !g.armed && !g.single)) && (
+    <label className="flex shrink-0 items-center gap-2">
+      <input
+        type="checkbox"
+        data-testid="live-read"
+        checked={g.local.read}
+        onChange={(e) => g.local.setRead(e.target.checked)}
+      />
+      {t("read")}
+    </label>
+  );
   const showActivity =
     ready &&
     g.armed &&
@@ -34,6 +59,9 @@ export function LiveGuidance(
   const source = g.sources.find((s) => s.id === g.selected)?.name;
   const control =
     "h-8 min-w-0 rounded-md border border-border bg-background px-2 text-ui-sm focus-visible:ring-2 focus-visible:ring-ring";
+  const modelPicker = setup?.reason === "selectModel" && (
+    <SkyDiveModelPicker models={props.models} control={control} />
+  );
   return (
     <dialog
       ref={w.dialog}
@@ -49,6 +77,7 @@ export function LiveGuidance(
           ? "fixed inset-0 h-dvh max-h-none w-full max-w-none overflow-y-auto border-0 pt-0 backdrop:bg-background"
           : "relative mb-2 w-full rounded-xl border border-border",
       )}
+      data-skydive=""
       data-testid="live-panel"
     >
       <div
@@ -61,12 +90,22 @@ export function LiveGuidance(
         )}
       >
         <div className="flex items-center gap-1.5 font-medium">
-          {running ? (
+          {running && !g.single ? (
             <AudioLines className="size-4 text-destructive" aria-hidden />
           ) : (
-            <ScanEye className="size-4" aria-hidden />
+            <SkyDiveMark />
           )}
-          {t(g.armed ? "active" : streaming ? "talk" : running ? "preview" : "title")}
+          {t(
+            g.single
+              ? "title"
+              : g.armed
+                ? "active"
+                : streaming
+                  ? "talk"
+                  : running
+                    ? "preview"
+                    : "title",
+          )}
         </div>
         {running && (
           <span role="status" className="min-w-0 flex-1 truncate text-foreground-subtle">
@@ -104,7 +143,7 @@ export function LiveGuidance(
               onClick={g.stop}
             >
               <Square className="size-3 fill-current" aria-hidden />
-              {t(g.armed ? "halt" : streaming ? "endCall" : "end")}
+              {t(g.armed ? "halt" : g.single ? "cancel" : streaming ? "endCall" : "end")}
             </Button>
           ) : (
             <Button
@@ -121,13 +160,25 @@ export function LiveGuidance(
         </div>
       </div>
       {!running && (
-        <LiveGuidanceSetup
+        <SkyDiveCommand
+          modelPicker={modelPicker}
           g={g}
-          control={control}
-          modelId={props.submission?.modelSelection.modelId}
-        />
+          key={g.scope}
+          text={text}
+          setText={setText}
+          insert={props.insert}
+        >
+          <LiveGuidanceSetup
+            modelPicker={modelPicker}
+            text={text}
+            g={g}
+            control={control}
+            modelId={props.submission?.modelSelection.modelId}
+          />
+          {read}
+        </SkyDiveCommand>
       )}
-      {ready && !g.native && (
+      {ready && !g.native && !g.single && (
         <LiveVoiceMeter
           meter={g.meter}
           localAsr={localAsr}
@@ -135,7 +186,7 @@ export function LiveGuidance(
           armed={g.armed}
         />
       )}
-      {ready && g.system && (
+      {ready && (g.system || g.single) && (
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-1 text-ui-caption text-foreground-subtle">
           <span className="font-medium text-foreground">{t("allApps")}</span>
           <span title={t("keys")}>{t("shortKeys")}</span>
@@ -144,7 +195,7 @@ export function LiveGuidance(
       <div
         className={cn(
           "flex shrink-0 flex-wrap items-center gap-3",
-          (!ready || g.system) && "hidden",
+          (!ready || g.system || g.single) && "hidden",
         )}
       >
         <video
@@ -289,7 +340,7 @@ export function LiveGuidance(
           </p>
         </>
       )}
-      {ready && !g.armed && !g.native && (
+      {ready && !g.armed && !g.native && !g.single && (
         <>
           <div className="flex flex-wrap items-center gap-2 border-t border-border pt-2">
             <label className="flex min-w-0 flex-1 basis-44 items-start gap-2">
@@ -315,16 +366,11 @@ export function LiveGuidance(
           <p className="text-foreground-subtle">{t(g.reason ?? "consent")}</p>
         </>
       )}
-      {!g.native && ((!running && !setup) || (ready && !g.armed)) && (
-        <label className="flex shrink-0 items-center gap-2">
-          <input
-            type="checkbox"
-            data-testid="live-read"
-            checked={g.local.read}
-            onChange={(e) => g.local.setRead(e.target.checked)}
-          />
-          {t("read")}
-        </label>
+      {running && read}
+      {g.stage === "tracking" && (
+        <Button type="button" variant="outline" data-testid="sky-back" onClick={g.back}>
+          {intl.formatMessage({ id: "chat.sky.back" })}
+        </Button>
       )}
       {g.local.unavailable && (
         <p role="status" className="text-foreground-subtle">
@@ -334,7 +380,9 @@ export function LiveGuidance(
       {g.message &&
         !(
           showActivity &&
-          ["chat.live.sent", "chat.live.guided", "chat.live.framed"].includes(g.message)
+          ["chat.live.sent", "chat.sky.sent", "chat.live.guided", "chat.live.framed"].includes(
+            g.message,
+          )
         ) && (
           <p className="break-words text-foreground-subtle" role="status">
             {intl.formatMessage({ id: g.message })}

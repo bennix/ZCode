@@ -1,4 +1,4 @@
-import { WAVE_RATE } from "@zcode/shared";
+import { WAVE_RATE, type ZCodeLiveTarget } from "@zcode/shared";
 
 export const SILENCE_MS = 5000;
 
@@ -8,6 +8,7 @@ export class SpeechGate {
   private voiced = 0;
   private quietSamples = 0;
   private quietBlocks = 0;
+  private discarding = false;
   private length = 0;
   level = 0;
   get speaking() {
@@ -25,6 +26,15 @@ export class SpeechGate {
     for (const value of block) power += value * value;
     this.level = Math.sqrt(power / block.length);
     const audible = this.level > 0.012;
+    // 超长句只拒绝本句。等到真正断句后再收下一句，避免尾段被当成独立指令。
+    if (this.discarding) {
+      this.quietSamples = audible ? 0 : this.quietSamples + block.length;
+      if (this.quietSamples * 1000 > SILENCE_MS * WAVE_RATE) {
+        this.discarding = false;
+        this.quietSamples = 0;
+      }
+      return null;
+    }
     // 本地推理已消费的块无需再整句拼接；稀疏噪声不能积攒数秒音频，挤满串行队列。
     if (!stream || this.voiced < 3) {
       this.blocks.push(block.slice());
@@ -57,7 +67,10 @@ export class SpeechGate {
     const blocks = this.blocks.slice(0, this.blocks.length - Math.max(0, this.quietBlocks - 2));
     this.blocks = [];
     this.length = this.voiced = this.quietSamples = this.quietBlocks = 0;
-    if (long) return "long";
+    if (long) {
+      this.discarding = true;
+      return "long";
+    }
     if (words < 3) return null;
     if (stream) return "final";
     const result = new Float32Array(blocks.reduce((n, part) => n + part.length, 0));
@@ -77,7 +90,7 @@ function normalized(text: string) {
     .replace(/[\s。！!.,，?？]+$/u, "");
 }
 export function voiceStop(text: string) {
-  return /^(?:停|停止|停一下|停止执行|紧急停止|停止操作|取消操作|结束协作|stop|stop now|emergency stop)$/u.test(
+  return /^(?:停|停止|停一下|停止执行|紧急停止|停止操作|取消操作|取消|取消监听|停止监听|结束协作|stop|stop now|emergency stop|cancel|stop listening)$/u.test(
     normalized(text),
   );
 }
@@ -102,6 +115,11 @@ export function frameChanged(previous: Uint8Array | null, next: Uint8Array) {
       return true;
   }
   return false;
+}
+
+// 引导沿用原执行，回执可能没有新执行 id。Core 已原子校验 liveTarget，不能在急停时重读当前回合。
+export function liveStopTarget(target: ZCodeLiveTarget, acceptedExecutionId: string | undefined) {
+  return target.kind === "guide" ? target.foregroundExecutionId : acceptedExecutionId;
 }
 
 interface RoutingView {

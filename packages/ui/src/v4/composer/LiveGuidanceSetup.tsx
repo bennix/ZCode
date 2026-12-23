@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { AudioLines } from "lucide-react";
 import { Button } from "@/components/ui/button.js";
 import { cn } from "@/components/lib/utils.js";
@@ -6,10 +7,14 @@ import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 
 export function LiveGuidanceSetup({
   g,
+  text,
   modelId,
   control,
+  modelPicker,
 }: {
+  modelPicker: ReactNode;
   g: ReturnType<typeof useLiveGuidance>;
+  text: string;
   modelId?: string;
   control: string;
 }) {
@@ -54,20 +59,28 @@ export function LiveGuidanceSetup({
       </p>
       {!g.native && (
         <div className="shrink-0 space-y-1.5">
-          <Button
-            type="button"
-            data-testid="live-system-start"
-            className="w-full"
-            disabled={g.loading || (!!setup && !setup.run)}
-            onClick={() => void (setup ? setup.run?.() : g.startSystem())}
-          >
-            <AudioLines aria-hidden className="size-4" />
-            {t(setup?.label ?? "systemStart")}
-          </Button>
-          {setup && (
-            <p role="status" className="text-foreground-subtle">
-              {t(setup.reason)}
-            </p>
+          {modelPicker || (
+            <>
+              <Button
+                type="button"
+                data-testid="live-system-start"
+                className="w-full"
+                disabled={g.loading || (!!setup && !setup.run)}
+                onClick={() =>
+                  void (setup
+                    ? setup.run?.(setup.reason === "session" ? text : undefined)
+                    : g.startSystem())
+                }
+              >
+                <AudioLines aria-hidden className="size-4" />
+                {t(setup?.label ?? "systemStart")}
+              </Button>
+              {setup && (
+                <p role="status" className="text-foreground-subtle">
+                  {t(setup.reason)}
+                </p>
+              )}
+            </>
           )}
         </div>
       )}

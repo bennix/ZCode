@@ -132,6 +132,7 @@ import { applyAppIcon } from "./desktopWindowChrome.js";
 import { resolveWindowsAppUserModelIdForFlavor } from "../../scripts/desktop-product-identity.mjs";
 import type { DesktopWindowSize } from "./desktopWindowSize.js";
 import { maybeWarnArchitectureMismatch } from "./desktopArchitectureGuard.js";
+import { installSkyDive } from "./desktopSkyDive.js";
 import { createWindowsDesktopTray, updateWindowsDesktopTrayMenu } from "./desktopTray.js";
 import { createWindowsCuaOperationIndicator } from "./windowsCuaOperationIndicator.js";
 import {
@@ -2027,6 +2028,9 @@ app.whenReady().then(async () => {
       ),
     () => showCurrentWindowFromDock(primaryWindowCoordinator),
   );
+  if (process.platform === "darwin") {
+    installSkyDive(() => primaryWindowCoordinator.ensurePrimaryWindow("sky-dive"), logger);
+  }
   createWindowsDesktopTray({
     getLocale: () => currentApplicationLocale,
     showCurrentWindow: () =>

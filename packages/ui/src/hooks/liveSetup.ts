@@ -13,7 +13,7 @@ export interface LiveContext {
   remoteSessionId?: string;
   sessionId: string | null;
   speechRecognition: SpeechRecognitionEngine;
-  onCreateTask?: () => void;
+  onCreateTask?: (text?: string) => void;
   onSwitchMode: (mode: "plan-off" | "build") => void;
   snapshot: ConversationSnapshot | null;
   submission: ComposerSubmissionConfig | null;

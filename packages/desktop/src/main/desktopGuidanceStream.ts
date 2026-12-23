@@ -34,7 +34,6 @@ export function openGuidanceSocket(
     return null;
   }
   let closed = false;
-  const expire = setTimeout(() => close(true), 300000);
   let alive = true;
   const health = setInterval(() => {
     if (socket.readyState !== WebSocket.OPEN) return;
@@ -45,7 +44,6 @@ export function openGuidanceSocket(
   function close(notify = false) {
     if (closed) return;
     closed = true;
-    clearTimeout(expire);
     clearInterval(health);
     socket.terminate();
     if (notify) dispatch({ id, type: "closed" });

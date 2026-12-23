@@ -37,23 +37,32 @@ const workerCode = String.raw`
 import sys, json, base64
 import numpy as np
 from funasr_onnx.paraformer_online_bin import Paraformer
-model=Paraformer(sys.argv[1], quantize=True, chunk_size=[5,10,5], intra_op_num_threads=2)
+from funasr_onnx.utils.postprocess_utils import sentence_postprocess
+
+# 分块后的字符串已被模型去掉首尾空格，直接相加会粘连英文单词。
+# 先保留同一句的原始词元，交给模型自己的后处理统一处理空格、中文和 @@ 子词。
+class PhraseRecognizer(Paraformer):
+    def decode_one(self, *args, **kwargs):
+        tokens = super().decode_one(*args, **kwargs)
+        self.phrase.extend(tokens)
+        return tokens
+
+model=PhraseRecognizer(sys.argv[1], quantize=True, chunk_size=[5,10,5], intra_op_num_threads=2)
+model.phrase=[]
 cache={}
-text=""
 print('""',flush=True)
 for line in sys.stdin.buffer:
     final=line[:1]==b'1'
     samples=np.frombuffer(base64.b64decode(line[1:]), dtype='<i2').astype(np.float32)/32768
     if final and len(samples)<1600:
         samples=np.pad(samples,(0,1600-len(samples)))
-    result=model(samples,param_dict={'cache':cache,'is_final':final})
-    for item in result:
-        text+=item['preds'][0]
+    model(samples,param_dict={'cache':cache,'is_final':final})
+    text=sentence_postprocess(model.phrase)[0] if model.phrase else ""
     print(json.dumps(text),flush=True)
     if final:
         model.frontend.cache_reset()
         cache={}
-        text=""
+        model.phrase.clear()
 `;
 
 export function createFunAsrWorker(root: string, onClose?: () => void) {

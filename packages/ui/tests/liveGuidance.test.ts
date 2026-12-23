@@ -6,7 +6,16 @@ import {
   voiceStop,
   GuidanceGate,
   liveRoute,
+  liveStopTarget,
 } from "../src/lib/liveGuidance.js";
+
+test("an accepted guide belongs to its original foreground even if the ACK has no execution id", () => {
+  const guide = { kind: "guide", foregroundExecutionId: "original" } as const;
+  assert.equal(liveStopTarget(guide, undefined), "original");
+  assert.equal(liveStopTarget(guide, "another"), "original");
+  assert.equal(liveStopTarget({ kind: "idle" }, "ack"), "ack");
+  assert.equal(liveStopTarget({ kind: "idle" }, undefined), undefined);
+});
 
 const silence = new Float32Array(1024);
 const speech = new Float32Array(1024).fill(0.15);
@@ -29,6 +38,12 @@ test("overlong audio cannot execute a partial instruction", () => {
     if (result) break;
   }
   assert.equal(result, "long");
+  // 超长句中剩余的声音不能作为一条新指令，必须先等到完整静音。
+  for (let i = 0; i < 40; i++) assert.equal(gate.push(speech), null);
+  for (let i = 0; i < 80; i++) assert.equal(gate.push(silence), null);
+  for (let i = 0; i < 4; i++) gate.push(speech);
+  for (let i = 0; i < 78; i++) gate.push(silence);
+  assert.ok(gate.push(silence) instanceof Float32Array);
 });
 test("voice interrupt takes precedence over sending, without matching ordinary speech", () => {
   for (const command of [
@@ -38,10 +53,23 @@ test("voice interrupt takes precedence over sending, without matching ordinary s
     "Stop.",
     " stop now ",
     "取消操作",
+    "取消",
+    "取消监听。",
+    "停止监听",
+    "Cancel!",
+    "Stop listening.",
     "停一下",
   ])
     assert.ok(voiceStop(command), command);
-  for (const command of ["不要停止", "停止播放音乐", "stopwatch", ""])
+  for (const command of [
+    "不要停止",
+    "停止播放音乐",
+    "不要取消",
+    "取消预约",
+    "cancel my order",
+    "stopwatch",
+    "",
+  ])
     assert.equal(voiceStop(command), false);
 });
 test("frame history ignores JPEG jitter, not a significant change", () => {

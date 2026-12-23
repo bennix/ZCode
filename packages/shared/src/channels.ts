@@ -424,7 +424,10 @@ export const PlatformChannels = {
   GuidanceStreamOpen: "zencode:guidance-stream-open",
   GuidanceStreamSend: "zencode:guidance-stream-send",
   GuidanceStreamEvent: "zencode:guidance-stream-event",
+  SkyDiveReady: "zencode:skydive-ready",
+  SkyDiveOpen: "zencode:skydive-open",
   GuidanceWindowMode: "zencode:guidance-window-mode",
+  GuidanceAccess: "zencode:guidance-access",
   GuidanceWindows: "zencode:guidance-windows",
   GuidanceClaim: "zencode:guidance-claim",
   GuidanceRelease: "zencode:guidance-release",
@@ -1179,9 +1182,15 @@ export interface PlatformChannelMap {
     request: import("./platform.js").GuidanceStreamEvent;
     response: void;
   };
+  [PlatformChannels.SkyDiveReady]: { request: void; response: void };
+  [PlatformChannels.SkyDiveOpen]: { request: void; response: void };
   [PlatformChannels.GuidanceWindowMode]: {
     request: import("./platform.js").GuidanceWindowRequest;
     response: boolean;
+  };
+  [PlatformChannels.GuidanceAccess]: {
+    request: { action: import("./platform.js").GuidanceAccessAction; id?: string };
+    response: import("./platform.js").GuidanceAccessResult;
   };
   [PlatformChannels.GuidanceWindows]: {
     request: void;

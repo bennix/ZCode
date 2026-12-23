@@ -50,6 +50,36 @@ test(
   },
 );
 
+test(
+  "local voice commands keep English word boundaries across streaming blocks and reset between languages",
+  { skip: !process.env.ZEN_SKYDIVE_VOICE_DIR },
+  async () => {
+    const { join } = await import("node:path");
+    const worker = createFunAsrWorker(funAsrRoot());
+    try {
+      assert.equal((await worker.ready).state, "ready");
+      for (const [lang, expected] of [
+        ["en", "please click the blue button"],
+        ["zh", "请点击蓝色按钮"],
+      ] as const) {
+        const raw = await readFile(
+          join(process.env.ZEN_SKYDIVE_VOICE_DIR!, "skydive-" + lang + ".pcm"),
+        );
+        const samples = new Int16Array(raw.buffer, raw.byteOffset, raw.byteLength / 2);
+        assert.ok(samples.length > 9600);
+        for (let i = 0; i < samples.length; i += 9600) {
+          const last = i + 9600 >= samples.length;
+          const reply = await worker.chunk(samples.slice(i, i + 9600), last);
+          assert.equal(reply.state, "ready");
+          if (last) assert.equal(reply.text, expected);
+        }
+      }
+    } finally {
+      worker.stop();
+    }
+  },
+);
+
 test("both Windows desktop architectures use compatible x64 wheels and a Windows venv", async () => {
   const { pythonPlan } = await import("../src/main/funAsrInstall.js");
   const { localPython } = await import("../src/main/funAsrRuntime.js");

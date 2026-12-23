@@ -39,7 +39,7 @@ test("native permission IPC routes to the packaged executor and scopes cancellat
                       ? 'export const PlatformChannels={ListComputerApplications:"apps",OpenCuaPermissionOnboarding:"open",CancelCuaPermissionOnboarding:"cancel",PrepareCuaHelperPermissionDrag:"prepare",StartCuaHelperPermissionDrag:"drag",NotifyCuaHelperPermissionDragEnded:"ended"};'
                       : path === "runtime"
                         ? 'export const resolveBundledMacCuaPluginRoot=()=>"/packaged/plugin"; export const resolveBundledCuaPluginRoot=resolveBundledMacCuaPluginRoot;'
-                        : 'export async function launchNativeMacCuaOnboarding({pluginRoot,signal}){globalThis.nativeRoots.push(pluginRoot);return await new Promise(resolve=>signal.addEventListener("abort",()=>resolve({success:false,canceled:true}),{once:true}));}',
+                        : 'export async function launchNativeMacCuaOnboarding({pluginRoot,signal,initialPermission}){globalThis.nativeRoots.push([pluginRoot,initialPermission]);return await new Promise(resolve=>signal.addEventListener("abort",()=>resolve({success:false,canceled:true}),{once:true}));}',
             }));
           },
         },
@@ -56,9 +56,12 @@ test("native permission IPC routes to the packaged executor and scopes cancellat
       currentApplicationLocale: () => "zh-CN",
     });
     const sender = (id) => ({ id, isDestroyed: () => false, once() {}, removeListener() {} });
-    const pending = globalThis.handlers.open({ sender: sender(1) }, { operationId: "operation" });
+    const pending = globalThis.handlers.open(
+      { sender: sender(1) },
+      { operationId: "operation", initialPermission: "screen_recording" },
+    );
     await Promise.resolve();
-    assert.deepEqual(globalThis.nativeRoots, ["/packaged/plugin"]);
+    assert.deepEqual(globalThis.nativeRoots, [["/packaged/plugin", "screenRecording"]]);
     globalThis.listeners.cancel({ sender: sender(2) }, { operationId: "operation" });
     assert.equal(
       await Promise.race([pending.then(() => "resolved"), Promise.resolve("pending")]),

@@ -108,7 +108,7 @@ export async function bindLiveStop(
   platform: IPlatformService,
   signal: AbortSignal,
   id: string,
-  events: { armed: () => boolean; stop: () => void; warn: () => void; expire: () => void },
+  events: { armed: () => boolean; stop: () => void; warn: () => void; expire?: () => void },
 ) {
   const stop = () => {
     if (!signal.aborted) events.stop();
@@ -133,7 +133,8 @@ export async function bindLiveStop(
     if (document.hidden && !events.armed()) stop();
   };
   document.addEventListener("visibilitychange", hidden, { signal });
-  const timer = window.setTimeout(events.expire, 300000);
+  // 只有单次指令跟踪有超时，麦克风的生命周期由用户和采集上下文控制。
+  const timer = events.expire ? window.setTimeout(events.expire, 300000) : undefined;
   const unsubscribe = platform.onGuidanceStop?.((key) => {
     if (key === id) stop();
   });

@@ -427,6 +427,9 @@ export type GuidanceStreamEvent =
   | { id: string; type: "open" | "closed" }
   | { id: string; type: "message"; data: string };
 
+export type GuidanceAccessAction = "control" | "screen" | "microphone";
+export type GuidanceAccessResult = "accessibility" | "screen" | "microphone" | "unavailable" | null;
+
 export interface GuidanceWindowRequest {
   id: string;
   mode: "setup" | "preview" | "active" | "restore";
@@ -686,9 +689,13 @@ export interface IPlatformService {
   sendGuidanceStream?(packet: { id: string; data: string }): void;
   onGuidanceStream?(listener: (event: GuidanceStreamEvent) => void): () => void;
   setGuidanceWindow?(request: GuidanceWindowRequest): Promise<boolean>;
+  /** 缺少权限时仅打开宿主的系统设置，返回缺项。null 表示继续原有采集和工具审批。 */
+  prepareGuidanceAccess?(action: GuidanceAccessAction, id?: string): Promise<GuidanceAccessResult>;
   listGuidanceWindows?(): Promise<Array<{ id: string; name: string }>>;
   claimGuidanceStop?(id: string): Promise<boolean>;
   releaseGuidanceStop?(id: string): void;
+  /** 仅向当前主窗口请求展示面板，不授权采集或执行。 */
+  onOpenSkyDive?(listener: () => void): () => void;
   onGuidanceStop?(listener: (id: string) => void): () => void;
 
   /** 显式打开应用选择器时只读发现本机应用；不授予控制权限。 */

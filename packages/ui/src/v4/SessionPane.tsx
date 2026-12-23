@@ -125,7 +125,7 @@ import {
   type ConversationComposerSendResult,
 } from "@/v4/ConversationComposer.js";
 import type { ConversationDropTargetController } from "@/v4/composer/conversationDropTarget.js";
-import { liveRoute } from "@/lib/liveGuidance.js";
+import { liveRoute, liveStopTarget } from "@/lib/liveGuidance.js";
 import { shouldIgnoreEscapeForStopGeneration } from "@/v4/composer/escapeStop.js";
 import { ConversationDraftEmptyState } from "@/v4/ConversationDraftEmptyState.js";
 import { ConversationDraftSuggestedPromptsContainer } from "@/v4/ConversationDraftSuggestedPromptsContainer.js";
@@ -2933,14 +2933,18 @@ export function SessionPane({
       if (ack.status !== "accepted") {
         throw new Error(ack.reasonCode ?? "sendText 被拒绝");
       }
-      if (live && ack.result?.type === "inputAccepted" && ack.result.foregroundExecutionId) {
-        // ACK 可早于运行中投影。急停只使用这个回执对应的执行 id，不误停后来的任务。
-        const expectedForegroundExecutionId = ack.result.foregroundExecutionId;
-        live.onStarted(() => {
-          void dispatchCommand("stop", { expectedForegroundExecutionId }, sessionId).catch(() =>
-            logger.warn("[v4-pane] 实时协作急停未获确认"),
-          );
-        }, ack.result.inputId);
+      if (live && ack.result?.type === "inputAccepted") {
+        const expectedForegroundExecutionId = liveStopTarget(
+          live.target,
+          ack.result.foregroundExecutionId,
+        );
+        if (expectedForegroundExecutionId) {
+          live.onStarted(() => {
+            void dispatchCommand("stop", { expectedForegroundExecutionId }, sessionId).catch(() =>
+              logger.warn("[v4-pane] 实时协作急停未获确认"),
+            );
+          }, ack.result.inputId);
+        }
       }
       if (heldQueueDisposition === "clearQueueAndSend") {
         settleCurrentQueueInputs(sessionId);
@@ -4441,10 +4445,12 @@ export function SessionPane({
 
   // subagent 右侧 child tab 是观察视图；复用普通 SessionPane 时
   // 若仍创建 composer，会让用户误以为可以直接向 child session 继续输入。
-  // 切换草稿到已绑定会话时 Composer 可能重挂载。只交接一次面板打开意图，绝不交接采集权限。
-  const [voiceSetup, setVoiceSetup] = useState<{ workspaceKey: string; sessionId: string } | null>(
-    null,
-  );
+  // 切换草稿到已绑定会话时 Composer 可能重挂载。只交接面板和明确保留的文字，绝不交接采集权限或执行确认。
+  const [voiceSetup, setVoiceSetup] = useState<{
+    workspaceKey: string;
+    sessionId: string;
+    text?: string;
+  } | null>(null);
   const openVoiceSetup =
     !!voiceSetup &&
     voiceSetup.workspaceKey === workspaceKey &&
@@ -4474,13 +4480,13 @@ export function SessionPane({
       speechRecognition={
         platform?.isDesktopRuntime ? (sharedSettings?.speechRecognition ?? "funasr") : "zenmux"
       }
-      openVoiceSetup={openVoiceSetup}
+      openVoiceSetup={openVoiceSetup && voiceSetup ? voiceSetup : undefined}
       onOpenVoiceTask={
         !sessionId &&
         onSessionCreated &&
         prewarmBinding &&
         snapshot?.sessionId === prewarmBinding.sessionId
-          ? () => {
+          ? (text) => {
               // 语音执行必须先绑定确定任务。复用当前草稿的空会话，避免发送占位消息或重复创建运行时。
               const binding = prewarmBindingRef.current;
               if (!binding || binding !== prewarmBinding || !binding.beginPromotion()) return;
@@ -4488,7 +4494,7 @@ export function SessionPane({
               const grouped = useZCodeSessionStore
                 .getState()
                 .getWorkspaceState(workspacePath, workspaceIdentity).groupedDraftTask;
-              setVoiceSetup({ workspaceKey, sessionId: binding.sessionId });
+              setVoiceSetup({ workspaceKey, sessionId: binding.sessionId, text });
               handleDraftSessionCreated(binding.sessionId, grouped);
             }
           : undefined

@@ -107,7 +107,9 @@ export function useLiveGuidance(props: LiveContext) {
     setPartial("");
     setKey("");
     if (interrupt && run.armed) {
-      if (current.current.props.snapshot?.control.canStop) current.current.props.onStop();
+      // 单次指令结束后可能已有另一个执行。只使用原 ACK 的精确停止函数，晚到 ACK 由投递回调处理。
+      if (!run.single && current.current.props.snapshot?.control.canStop)
+        current.current.props.onStop();
       else run.stopStarted?.();
     }
   }
@@ -148,7 +150,8 @@ export function useLiveGuidance(props: LiveContext) {
       finish("chat.live.changed");
       choose("sentence");
     }
-    if (active.current?.armed && !plugin) finish("chat.live.plugin", true);
+    // 刷新插件列表时状态暂不可读，此时禁止投递。只有确认已禁用才结束监听。
+    if (active.current?.armed && pluginState === false) finish("chat.live.plugin", true);
     if (active.current?.armed && props.snapshot?.config?.mode === "yolo")
       finish("chat.live.taskYolo", true);
   });
@@ -161,6 +164,9 @@ export function useLiveGuidance(props: LiveContext) {
     setSelected("");
     setMessage("");
     try {
+      const missing = await platform.prepareGuidanceAccess?.("screen");
+      if (discovery.current !== request) return;
+      if (missing) return setMessage("chat.live.access." + missing);
       const windows = await platform.listGuidanceWindows();
       if (discovery.current !== request) return;
       setSources(windows);
@@ -174,6 +180,7 @@ export function useLiveGuidance(props: LiveContext) {
 
   const delivery = {
     current,
+    prepareAccess: platform?.prepareGuidanceAccess,
     video,
     setCommand: local.setCommand,
     service,
@@ -223,7 +230,7 @@ export function useLiveGuidance(props: LiveContext) {
     }
   }
 
-  async function start(systemControl = false) {
+  async function start(systemControl = false, text?: string) {
     const source = systemControl ? null : sources.find((s) => s.id === selected);
     if (
       !available ||
@@ -235,8 +242,8 @@ export function useLiveGuidance(props: LiveContext) {
     )
       return;
     if (systemControl && (mode !== "sentence" || !allowed)) return;
-    setSystem(systemControl);
-    if ((!service && !localAsr && mode === "sentence") || !crypto.randomUUID) {
+    setSystem(systemControl && !text);
+    if ((!text && !service && !localAsr && mode === "sentence") || !crypto.randomUUID) {
       setMessage("chat.voice.service");
       return;
     }
@@ -244,16 +251,16 @@ export function useLiveGuidance(props: LiveContext) {
       id: crypto.randomUUID(),
       abort: new AbortController(),
       armed: false,
+      single: !!text,
       busy: false,
       allowFrame: false,
       lastGrid: null,
       phrases: new SpeechGate(),
       commands: new GuidanceGate(),
-      count: 0,
       route: null,
     };
     active.current = run;
-    setStage("asking");
+    setStage(text ? "reserving" : "asking");
     setReply("");
     setMessage("");
     setWords("");
@@ -263,7 +270,7 @@ export function useLiveGuidance(props: LiveContext) {
         armed: () => run.armed,
         stop: () => finish("chat.live.stopped", true),
         warn: () => setMessage("chat.live.again"),
-        expire: () => finish("chat.live.limit"),
+        expire: text ? () => finish("chat.sky.timeout") : undefined,
       });
       if (signal.aborted) return;
       setShortcut(registered);
@@ -274,6 +281,11 @@ export function useLiveGuidance(props: LiveContext) {
           return finish("chat.live.changed");
         run.armed = true;
         setArmed(true);
+        if (text) {
+          run.route = route;
+          await deliverVoice(run, null, text, delivery);
+          return;
+        }
       }
       let recognizer: FunAsrStream | undefined;
       if (localAsr && mode === "sentence") {
@@ -300,8 +312,14 @@ export function useLiveGuidance(props: LiveContext) {
         mode === "openai" ? 24000 : 16000,
       );
       if (!signal.aborted) setStage("listening");
-    } catch {
-      if (!signal.aborted) finish("chat.live.capture");
+    } catch (error) {
+      if (signal.aborted) return;
+      if (!text && error instanceof DOMException && error.name === "NotAllowedError") {
+        const missing = await platform.prepareGuidanceAccess?.("microphone").catch(() => null);
+        if (signal.aborted) return;
+        if (missing === "microphone") return finish("chat.voice.micSettings");
+      }
+      finish(text ? "chat.live.failed" : "chat.live.capture");
     }
   }
 
@@ -336,6 +354,14 @@ export function useLiveGuidance(props: LiveContext) {
     meter,
     system,
     setup,
+    scope,
+    route,
+    guiding: !!route && props.snapshot?.inputRouting.mode !== "startNow",
+    single: stage === "reserving" || stage === "dispatching" || stage === "tracking",
+    startText: (text: string, expected: string) => {
+      if (expected === route && text.trim()) void start(true, text.trim());
+    },
+    back: () => finish(),
     startSystem: () => start(true),
     mode,
     choose,

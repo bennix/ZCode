@@ -1,4 +1,5 @@
 import { ZCODE_CUA_OFFICIAL_PLUGIN_ID } from "@zcode/shared";
+import type { IPlatformService } from "@zcode/shared";
 import type { AttachmentRef } from "@zcode/shared/zcode-protocol-v4";
 import type { useOptionalServices } from "./useServices.js";
 import type { useZCodeIntl } from "@/i18n/IntlProvider.js";
@@ -11,6 +12,7 @@ export type Run = {
   stream?: (block: Float32Array) => void;
   abort: AbortController;
   armed: boolean;
+  single?: boolean;
   spoken?: string;
   reading?: boolean;
   waiting?: { audio: Float32Array | Promise<string>; route: string | null };
@@ -20,7 +22,6 @@ export type Run = {
   lastGrid: Uint8Array | null;
   phrases: SpeechGate;
   commands: GuidanceGate;
-  count: number;
   route: string | null;
 };
 export type Stage =
@@ -31,6 +32,9 @@ export type Stage =
   | "listening"
   | "speaking"
   | "transcribing"
+  | "reserving"
+  | "tracking"
+  | "dispatching"
   | "sending";
 
 export async function deliverVoice(
@@ -46,6 +50,7 @@ export async function deliverVoice(
         intl: ReturnType<typeof useZCodeIntl>["intl"];
       };
     };
+    prepareAccess?: IPlatformService["prepareGuidanceAccess"];
     video: { current: HTMLVideoElement | null };
     service:
       | NonNullable<ReturnType<typeof useOptionalServices>>["providerSettingsService"]
@@ -69,7 +74,13 @@ export async function deliverVoice(
     started !== null &&
     current.current.route === started;
   run.busy = true;
-  run.count++;
+  // 上一轮可能在五秒断句或异步投递期间结束。失效的是这一句的目标，
+  // 不能把它改发给别的执行，也不能让整个持续监听随之退出。
+  const skipPhrase = (uncertain = false) => {
+    if (signal.aborted) return;
+    if (run.single) finish(uncertain ? "chat.live.failed" : "chat.live.changed");
+    else setMessage(uncertain ? "chat.live.unconfirmed" : "chat.live.continuing");
+  };
   if (typeof audio !== "string") setStage("transcribing");
   setMessage("");
   try {
@@ -82,8 +93,7 @@ export async function deliverVoice(
     if (!result) throw Error("service");
     if (signal.aborted) return;
     if ("error" in result) {
-      if (result.error === "empty") setMessage("chat.voice.empty");
-      else finish("chat.voice." + result.error);
+      setMessage("chat.voice." + result.error);
       return;
     }
     const text = result.text.trim();
@@ -104,15 +114,30 @@ export async function deliverVoice(
     }
     const { props: p } = current.current;
     if (!ready() || !started || !p.sessionId || !p.submission) {
-      finish("chat.live.changed");
+      skipPhrase();
       return;
+    }
+    // 电脑权限只在真实指令交给工具前检查。等待系统设置期间可能已急停或切换会话，
+    // 因此不能直接续发，缺少授权时也不能留下监听器或上传窗口画面。
+    if (state.prepareAccess) {
+      const missing = await state.prepareAccess("control", run.id).catch(() => "unavailable");
+      if (signal.aborted) return;
+      if (missing) {
+        if (run.single) setWords("");
+        finish("chat.live.access." + missing);
+        return;
+      }
+      if (!ready()) {
+        skipPhrase();
+        return;
+      }
     }
     const guide = p.snapshot?.inputRouting.mode !== "startNow";
     const execution = p.snapshot?.control.activeWorks.find(
       (w) => w.kind === "primaryTurn",
     )?.foregroundExecutionId;
     if (guide && !execution) {
-      finish("chat.live.changed");
+      skipPhrase();
       return;
     }
     const frame =
@@ -120,7 +145,7 @@ export async function deliverVoice(
         ? sampleWindow(video.current, run.lastGrid)
         : null;
     let attachment: AttachmentRef | undefined;
-    setStage("sending");
+    setStage(run.single ? "dispatching" : "sending");
     if (frame) {
       const fileName = "window.jpg",
         mime = "image/jpeg";
@@ -137,7 +162,7 @@ export async function deliverVoice(
       };
     }
     if (!ready()) {
-      finish("chat.live.changed");
+      skipPhrase();
       return;
     }
     // 标题来自第三方窗口，只以数据呈现；不能让转写文本成为 slash 命令或额外插件引用。
@@ -151,7 +176,10 @@ export async function deliverVoice(
           { id: "chat.live.prompt" },
           { target: JSON.stringify(plain(source.name)), words: plain(text) },
         )
-      : intl.formatMessage({ id: "chat.live.systemPrompt" }, { words: plain(text) });
+      : intl.formatMessage(
+          { id: run.single ? "chat.sky.prompt" : "chat.live.systemPrompt" },
+          { words: plain(text) },
+        );
     // 引导沿用当前产品轮次。执行 id 和原始命令 id 不同，不能用前者查找回合。
     const guidedTurn = guide
       ? p.snapshot?.rows.window.findLast(
@@ -187,20 +215,28 @@ export async function deliverVoice(
     );
     if (signal.aborted) return;
     if (sent !== "sent") {
-      finish("chat.live.changed");
+      skipPhrase();
       return;
     }
     if (guide && !run.stream)
       state.setCommand(guidedTurn?.kind === "turnHeader" ? (guidedTurn.sourceCommandId ?? "") : "");
     if (frame) run.lastGrid = frame.grid;
-    setMessage(guide ? "chat.live.guided" : attachment ? "chat.live.framed" : "chat.live.sent");
+    setMessage(
+      guide
+        ? "chat.live.guided"
+        : run.single
+          ? "chat.sky.sent"
+          : attachment
+            ? "chat.live.framed"
+            : "chat.live.sent",
+    );
     return true;
   } catch {
-    if (!signal.aborted) finish("chat.live.failed");
+    skipPhrase(true);
   } finally {
     if (!signal.aborted) {
       run.busy = false;
-      if (run.count >= 20) finish("chat.live.limit");
+      if (run.single) setStage("tracking");
       else setStage(run.stream ? "connected" : run.phrases.speaking ? "speaking" : "listening");
     }
   }

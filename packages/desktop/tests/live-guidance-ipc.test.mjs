@@ -28,12 +28,13 @@ test("window-only discovery and emergency shortcut belong to one main renderer a
                 ? "export class WebSocket {}"
                 : path === "electron"
                   ? `import {EventEmitter} from "node:events"; export const screen={},handlers={},sent=[],hotkeys=new Map(),powerMonitor=new EventEmitter();
+        export const shell={openExternal:async()=>{}},systemPreferences={isTrustedAccessibilityClient:()=>true,getMediaAccessStatus:()=>"granted"};
         export const ipcMain={handle:(k,f)=>handlers[k]=f,on:(k,f)=>handlers[k]=f};
         export const BrowserWindow={fromWebContents:s=>s,getAllWindows:()=>[{getMediaSourceId:()=>"window:12:0"}]};
         export const globalShortcut={register:(k,f)=>{hotkeys.set(k,f);return true},unregister:k=>hotkeys.delete(k)};
         export const desktopCapturer={getSources:async opts=>{sent.push(opts);return [{id:"screen:0:0",name:"screen"},{id:"window:12:0",name:"ZenCode"},{id:"window:13:0",name:"Fixture"}]}};`
                   : path === "@zcode/shared"
-                    ? 'export const PlatformChannels={GuidanceStreamOpen:"open",GuidanceStreamSend:"send",GuidanceStreamEvent:"event",GuidanceWindowMode:"mode",GuidanceWindows:"list",GuidanceClaim:"claim",GuidanceRelease:"release",GuidanceStop:"stop"};'
+                    ? 'export const PlatformChannels={GuidanceAccess:"access",GuidanceStreamOpen:"open",GuidanceStreamSend:"send",GuidanceStreamEvent:"event",GuidanceWindowMode:"mode",GuidanceWindows:"list",GuidanceClaim:"claim",GuidanceRelease:"release",GuidanceStop:"stop"};'
                     : "export const isMainApplicationWindowWebContents=id=>id===1||id===2;",
           }));
         },
@@ -71,6 +72,15 @@ test("window-only discovery and emergency shortcut belong to one main renderer a
   assert.equal(handlers.claim(a, "bad"), false);
   assert.equal(handlers.claim(a, token), true);
   assert.equal(handlers.claim(b, token), false);
+  assert.equal(await handlers.access(a, { action: "control", id: token }), null);
+  assert.equal(await handlers.access(b, { action: "control", id: token }), "unavailable");
+  assert.equal(await handlers.access(a, { action: "control", id: "wrong" }), "unavailable");
+  assert.equal(await handlers.access(a, { action: "arbitrary" }), "unavailable");
+  assert.equal(
+    await handlers.access({ ...a, senderFrame: {} }, { action: "screen" }),
+    "unavailable",
+  );
+  assert.equal(await handlers.access(sender(3), { action: "microphone" }), "unavailable");
   const request = { id: token, provider: "gemini", key: "fixture", model: "fixture" };
   assert.equal(handlers.open(b, request), false);
   assert.equal(handlers.open({ ...a, senderFrame: {} }, request), false);

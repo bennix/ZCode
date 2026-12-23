@@ -106,13 +106,11 @@ export function startLiveStream(
   let route: string | null = null;
   let nextOutput = true;
   let voiced = 0,
-    quiet = 0,
-    count = 0;
+    quiet = 0;
   let pending: { id: string; words: string } | null = null;
   let submitting = false;
   let responseDone = false;
   let inputFinal = false;
-  const calls = new Set<string>();
   let generation = 0;
   // OpenAI 的独立转写可能晚于工具事件，等输入转写和 response.done 两者到齐才回复。
   const resolve = () => {
@@ -126,12 +124,7 @@ export function startLiveStream(
         protocol.result(call.id, accepted).forEach(send);
       }
     };
-    if (
-      !turn.accept(call.id, call.words, input) ||
-      !route ||
-      route !== events.route() ||
-      submitting
-    ) {
+    if (!turn.accept(call.words, input) || !route || route !== events.route() || submitting) {
       ack(false);
       return;
     }
@@ -200,12 +193,11 @@ export function startLiveStream(
               !execute ||
               !event.id ||
               typeof event.id !== "string" ||
-              typeof event.words !== "string" ||
-              calls.size >= 40
+              event.id.length > 256 ||
+              typeof event.words !== "string"
             )
               return fail();
-            if (calls.has(event.id)) break;
-            calls.add(event.id);
+            if (!turn.reserve(event.id)) break;
             if (pending) return fail();
             pending = event;
             resolve();
@@ -215,7 +207,6 @@ export function startLiveStream(
             nextOutput = true;
             resolve();
             if (!pending) turn.end();
-            if (count >= 20) events.finish("chat.live.limit");
             break;
         }
       }
@@ -247,7 +238,6 @@ export function startLiveStream(
     for (const v of block) power += v * v;
     if (power > block.length * 0.012 ** 2) {
       if (voiced === 0) {
-        if (count >= 20) return events.finish("chat.live.limit");
         generation++;
         turn.end();
         pending = null;
@@ -257,10 +247,7 @@ export function startLiveStream(
         inputFinal = false;
         route = submitting ? null : events.route();
       }
-      if (++voiced === 3) {
-        count++;
-        turn.start();
-      }
+      if (++voiced === 3) turn.start();
       quiet = 0;
     } else if (voiced && ++quiet >= (provider === "openai" ? 11 : 8)) voiced = 0;
     send(protocol.audio(pcm16(block)));

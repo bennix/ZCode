@@ -828,9 +828,19 @@ contextBridge.exposeInMainWorld("zcode", {
   },
   setGuidanceWindow: (request: import("@zcode/shared").GuidanceWindowRequest) =>
     ipcRenderer.invoke(PlatformChannels.GuidanceWindowMode, request),
+  prepareGuidanceAccess: (action: import("@zcode/shared").GuidanceAccessAction, id?: string) =>
+    ipcRenderer.invoke(PlatformChannels.GuidanceAccess, { action, id }),
   listGuidanceWindows: () => ipcRenderer.invoke(PlatformChannels.GuidanceWindows),
   claimGuidanceStop: (id: string) => ipcRenderer.invoke(PlatformChannels.GuidanceClaim, id),
   releaseGuidanceStop: (id: string) => ipcRenderer.send(PlatformChannels.GuidanceRelease, id),
+  onOpenSkyDive: (callback: () => void) => {
+    const open = () => callback();
+    ipcRenderer.on(PlatformChannels.SkyDiveOpen, open);
+    ipcRenderer.send(PlatformChannels.SkyDiveReady);
+    return () => {
+      ipcRenderer.removeListener(PlatformChannels.SkyDiveOpen, open);
+    };
+  },
   onGuidanceStop: (callback: (id: string) => void) => {
     const handler = (_event: unknown, id: string) => callback(id);
     ipcRenderer.on(PlatformChannels.GuidanceStop, handler);

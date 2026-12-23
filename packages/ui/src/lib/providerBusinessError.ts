@@ -15,6 +15,16 @@
  */
 import { isOffPeakTicketExpiredError } from "@zcode/shared";
 
+// ZenMux 的即时推理拒绝也返回 400，不能据此判定整份订阅用尽或把其他参数错误算作限额。
+export function isZenMuxInstantQuotaError(error: { message: string; detail?: string }): boolean {
+  return (
+    /(?:^|\s)provider=zenmux(?:\s|$)/u.test(error.detail ?? "") &&
+    /^Insufficient quota available for instant inference\.?($|\s+\(request_id:\s*[\w-]+\)$)/iu.test(
+      error.message.trim(),
+    )
+  );
+}
+
 const PROVIDER_BUSINESS_ERROR_CODES = [
   "1006",
   "1005",

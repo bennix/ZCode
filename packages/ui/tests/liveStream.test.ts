@@ -55,18 +55,23 @@ test("OpenAI audio and bounded frames, function output and captions", () => {
 });
 test("only fresh matching human speech, never replay or model-generated instructions", () => {
   const turn = new VoiceTurn();
-  assert.equal(turn.accept("a", "hello", "hello"), false);
-  turn.start();
-  assert.equal(turn.accept("b", "click", "delete"), false);
-  turn.start();
-  assert.equal(turn.accept("c", "Click.", "click"), true);
-  assert.equal(turn.accept("d", "click", "click"), false);
-  turn.start();
-  assert.equal(turn.accept("c", "click", "click"), false);
-  turn.start();
-  assert.equal(turn.accept("number", "Enter 15", "Enter 1.5"), false);
+  const accept = (id: string, words: string, input: string) =>
+    turn.reserve(id) && turn.accept(words, input);
+  assert.ok(turn.reserve("cancelled"));
   turn.end();
-  assert.equal(turn.accept("e", "click", "click"), false);
+  assert.ok(!turn.reserve("cancelled"));
+  assert.equal(accept("a", "hello", "hello"), false);
+  turn.start();
+  assert.equal(accept("b", "click", "delete"), false);
+  turn.start();
+  assert.equal(accept("c", "Click.", "click"), true);
+  assert.equal(accept("d", "click", "click"), false);
+  turn.start();
+  assert.equal(accept("c", "click", "click"), false);
+  turn.start();
+  assert.equal(accept("number", "Enter 15", "Enter 1.5"), false);
+  turn.end();
+  assert.equal(accept("e", "click", "click"), false);
 });
 
 test("both locales cover the same live controls, accessibility text and placeholders", async () => {
@@ -74,7 +79,7 @@ test("both locales cover the same live controls, accessibility text and placehol
   const { default: en } = await import("../src/i18n/locales/en-US.js");
   const keys = (messages: Record<string, string>) =>
     Object.keys(messages)
-      .filter((k) => k.startsWith("chat.live."))
+      .filter((k) => k.startsWith("chat.live.") || k.startsWith("chat.sky."))
       .sort();
   assert.deepEqual(keys(zh), keys(en));
   for (const k of keys(zh)) {

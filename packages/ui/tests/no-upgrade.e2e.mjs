@@ -15,6 +15,8 @@ test("missing model keeps model settings without an upgrade action in either loc
     import {ZCodeIntlProvider} from "./packages/ui/src/i18n/IntlProvider.tsx";
     createRoot(document.querySelector("main")).render(<ZCodeIntlProvider initialLocale={window.language}>
       <ChatErrorBanner error={{code:"MODEL_CONFIG_MISSING",message:"fixture"}} onDismiss={()=>{}} onOpenModelSettings={()=>window.settings=true}/>
+      <ChatErrorBanner error={{code:"400",message:"Insufficient quota available for instant inference. (request_id: example)",detail:"Turn execution failed\\nprovider=zenmux provider_code=400 status=400"}}/>
+      <ChatErrorBanner error={{code:"400",message:"Invalid input",detail:"provider=zenmux provider_code=400"}}/>
     </ZCodeIntlProvider>);
    `,
     },
@@ -44,6 +46,20 @@ test("missing model keeps model settings without an upgrade action in either loc
       assert.equal(await page.getByRole("button", { name: /升级|upgrade/iu }).count(), 0);
       await settings.click();
       assert.ok(await page.evaluate(() => window.settings));
+      const main = await page.locator("main").innerText();
+      assert.match(main, language === "zh-CN" ? /即时推理/ : /instant inference/);
+      assert.match(main, /Invalid input/);
+      assert.doesNotMatch(main, /request_id: example/);
+      await page
+        .getByRole("button", { name: /展开详情|Show details|Expand details/i })
+        .first()
+        .click();
+      const dialog = await page.getByRole("dialog").innerText();
+      assert.match(
+        dialog,
+        /Insufficient quota available for instant inference.*request_id: example/,
+      );
+      assert.match(dialog, /provider=zenmux provider_code=400/);
       await page.close();
     }
   } finally {

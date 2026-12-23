@@ -3,6 +3,7 @@ import {
   checkLocalDictation,
   focusDesktop,
   prepareSpeech,
+  restoreDraftWithoutModel,
 } from "./fixtures/speech.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -126,6 +127,7 @@ async function runDesktop(voiceTask, local = false) {
     await mic.waitFor({ timeout: 10000 });
     const editor = page.locator(".zen-prompt [contenteditable=true]").first();
     await editor.fill("Test draft");
+    if (local) await restoreDraftWithoutModel(page, mic);
     const guidance = page.getByTestId("composer-live").first();
     const boundsBefore = await page.evaluate(() => [window.outerWidth, window.outerHeight]);
     if (voiceTask && process.platform === "darwin")
@@ -147,7 +149,7 @@ async function runDesktop(voiceTask, local = false) {
         .waitForFunction(
           (checkAnchor) =>
             window.outerWidth < 480 &&
-            window.outerHeight < 400 &&
+            window.outerHeight <= 400 &&
             (!checkAnchor ||
               (Math.abs(screenX + outerWidth - screen.availLeft - screen.availWidth + 18) <= 1 &&
                 Math.abs(screenY - screen.availTop - 18) <= 1)),
@@ -168,8 +170,14 @@ async function runDesktop(voiceTask, local = false) {
         });
     await waitCompact();
     assert.ok(await compact.evaluate((el) => el.matches(":modal")));
-    if (process.env.ZENCODE_TEST_APP_LANG === "zh-CN")
-      assert.equal(await compact.getAttribute("aria-label"), "实时协作");
+    assert.equal(await compact.getAttribute("aria-label"), "SkyDive");
+    const command = page.getByTestId("sky-input");
+    await command.fill("24 / 3");
+    await command.press("Enter");
+    assert.equal(await page.getByTestId("sky-answer").innerText(), "8");
+    await page.getByTestId("sky-edit").click();
+    await command.clear();
+    assert.equal(await editor.innerText(), "Test draft");
     if (voiceTask) {
       await page.evaluate(() => {
         window.expandedDuringSetup = false;
@@ -197,7 +205,26 @@ async function runDesktop(voiceTask, local = false) {
         };
       });
       const start = page.getByTestId("live-system-start");
-      await start.filter({ hasText: /Open blank task|打开空白任务/ }).click({ timeout: 15000 });
+      if (local) {
+        const model = page.getByTestId("sky-model");
+        await model.waitFor({ timeout: 8000 });
+        await command.fill("打开 Safari");
+        await command.press("Enter");
+        await page.getByTestId("sky-edit").waitFor();
+        if (process.env.ZEN_LIVE_SHOTS)
+          await page.screenshot({ path: process.env.ZEN_LIVE_SHOTS + "/model-preview.png" });
+        await model.selectOption({ label: "ZenMux · openai/gpt-6.3-astra" }, { timeout: 5000 });
+        await command.waitFor();
+        assert.equal(await command.inputValue(), "打开 Safari");
+        await start.filter({ hasText: /Open blank task|打开空白任务/ }).waitFor({ timeout: 8000 });
+        await command.press("Enter");
+        await page.getByTestId("sky-setup").click({ timeout: 15000 });
+        await command.waitFor({ timeout: 10000 });
+        assert.equal(await command.inputValue(), "打开 Safari");
+        await command.clear();
+      } else {
+        await start.filter({ hasText: /Open blank task|打开空白任务/ }).click({ timeout: 15000 });
+      }
       await start
         .and(page.locator(":enabled"))
         .filter({

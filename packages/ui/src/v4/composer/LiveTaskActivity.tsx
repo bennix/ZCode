@@ -1,5 +1,6 @@
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import type { ConversationSnapshot } from "@zcode/shared/zcode-protocol-v4";
+import { isZenMuxInstantQuotaError } from "@/lib/providerBusinessError.js";
 import { conversationLiveActivity } from "../conversationLiveActivity.js";
 import type { AssistantWorkRow } from "../conversationTurnFlowItems.js";
 import {
@@ -25,6 +26,13 @@ export function LiveTaskActivity({
       r.turnId === head.turnId && r.kind !== "turnHeader" && r.kind !== "userInput",
   );
   const running = head.state === "running";
+  const error = snapshot.control.lastError;
+  // CLI 在同一失败事件写入 endedAt 和 lastError.at。其他回合的错误不能归到这条指令。
+  const instantQuota =
+    head.state === "failed" &&
+    error &&
+    head.endedAt === error.at &&
+    isZenMuxInstantQuotaError(error);
   const activity = conversationLiveActivity(work, running ? snapshot.control : undefined);
   const action = readCuaToolName(activity.tool);
   const msg = running
@@ -56,6 +64,11 @@ export function LiveTaskActivity({
           </span>
         )}
       </div>
+      {instantQuota && (
+        <p role="status" className="break-words text-foreground-subtle">
+          {intl.formatMessage({ id: "chat.error.zenMuxInstantQuota" })}
+        </p>
+      )}
       {running && last?.kind === "assistantText" && last.text.trim() && (
         <p className="line-clamp-2 break-words text-foreground-subtle">
           {last.text.trim().slice(-180)}

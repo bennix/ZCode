@@ -70,6 +70,8 @@ export function registerCuaPermissionIpcHandlers(_options: {
             pluginRoot,
             signal: controller.signal,
             initialPermission:
+              // 共享协议使用 screen_recording，旧版只识别原生拼写，导致录屏入口误开辅助功能。
+              payload?.initialPermission === "screen_recording" ||
               payload?.initialPermission === "screenRecording"
                 ? "screenRecording"
                 : "accessibility",

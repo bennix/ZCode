@@ -196,3 +196,31 @@ export async function checkSpeechSettings(page, settings) {
     );
   }
 }
+
+export async function restoreDraftWithoutModel(page, mic) {
+  // 复现先打开无模型草稿、后配置密钥的状态。只修改隔离目录内的测试草稿。
+  await page.waitForFunction(
+    () =>
+      Object.keys(localStorage).some(
+        (key) =>
+          key.startsWith("zcode-v4-composer-drafts:v1:") &&
+          JSON.parse(localStorage.getItem(key)).scopes.__draft__?.text === "Test draft",
+      ),
+    undefined,
+    { timeout: 6000 },
+  );
+  // 旧页面在 pagehide 刷新草稿，必须在新页面初始化时还原，不能在刷新前提前改写。
+  await page.addInitScript(() => {
+    for (const key of Object.keys(localStorage)) {
+      if (!key.startsWith("zcode-v4-composer-drafts:v1:")) continue;
+      const file = JSON.parse(localStorage.getItem(key));
+      const draft = file.scopes.__draft__;
+      if (draft?.text !== "Test draft") continue;
+      draft.mode = "build";
+      delete draft.modelSelection;
+      localStorage.setItem(key, JSON.stringify(file));
+    }
+  });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await mic.waitFor({ timeout: 10000 });
+}

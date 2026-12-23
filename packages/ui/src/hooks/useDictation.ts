@@ -168,7 +168,16 @@ export function useDictation(
       setState("recording");
       c.clock = window.setInterval(() => setSeconds((s) => s + 1), 1000);
       c.timer = window.setTimeout(() => release(c), 60000);
-    } catch {
+    } catch (error) {
+      // macOS 已拒绝时再次打开麦克风不会弹出原生询问。只处理当前录音的权限错误。
+      if (
+        active.current === c &&
+        error instanceof DOMException &&
+        error.name === "NotAllowedError"
+      ) {
+        const missing = await platform?.prepareGuidanceAccess?.("microphone").catch(() => null);
+        if (missing === "microphone") return fail("micSettings");
+      }
       fail("permission");
     }
   }, [enabled, engine, platform, providerSettingsService, insert, cancel]);

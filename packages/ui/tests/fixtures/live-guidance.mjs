@@ -1,5 +1,47 @@
 import { build } from "esbuild";
 import { readFile, readdir } from "node:fs/promises";
+export async function startContinuousVoice(page) {
+  const live = (name) => page.getByTestId("live-" + name);
+  await page.clock.install();
+  // 保留真实的 React 监听和收音生命周期，按音频采样数驱动分句，避免依赖墙钟或真实麦克风。
+  await page.evaluate(() => {
+    const create = AudioContext.prototype.createScriptProcessor;
+    AudioContext.prototype.createScriptProcessor = function (...args) {
+      const node = create.apply(this, args);
+      Object.defineProperty(node, "onaudioprocess", { value: null, writable: true });
+      window.feed = (voiced, n) => {
+        const data = new Float32Array(1024).fill(voiced ? 0.16 : 0);
+        for (let i = 0; i < n; i++)
+          node.onaudioprocess?.({ inputBuffer: { getChannelData: () => data } });
+      };
+      return node;
+    };
+    changeLocale("zh-CN");
+  });
+  await live("system-start").click();
+  await live("wave").waitFor();
+  const say = async (words) =>
+    page.evaluate((text) => {
+      window.finalWords = text;
+      feed(true, 8);
+      feed(false, 80);
+    }, words);
+  const sent = async (n) => page.waitForFunction((n) => stats.sent.length === n, n);
+  const queue = async (text, n, active) => {
+    await say("延迟回执" + n);
+    await sent(n);
+    await say(text);
+    await page.waitForFunction((n) => stats.finals === 2 * n, n);
+    await page.evaluate((active) => busy(active), active);
+    await page.waitForFunction((active) => stats.busy === active, active);
+    await page.evaluate(() => {
+      window.ack();
+      window.ack = null;
+    });
+  };
+  return { live, say, sent, queue };
+}
+
 export async function installGuidanceFixture(page) {
   const bundle = await build({
     stdin: {
@@ -8,13 +50,20 @@ export async function installGuidanceFixture(page) {
       contents: `
 import React,{useState} from "react";
 import {createRoot} from "react-dom/client";
+import {useSkyDiveLauncher,useSkyDiveTarget} from "./packages/ui/src/hooks/useSkyDiveLauncher.ts";
 import {LiveGuidance} from "./packages/ui/src/v4/composer/LiveGuidance.tsx";
 import {useZCodeIntl,ZCodeIntlProvider} from "./packages/ui/src/i18n/IntlProvider.tsx";
 import {PlatformProvider} from "./packages/ui/src/hooks/usePlatform.tsx";
 window.stats={tracks:[],sent:[],uploads:0,stops:0,released:0,queries:0,asr:0};
 const s=window.stats;
-const platform={isDesktopRuntime:true,setGuidanceWindow:async({mode})=>{s.mode=mode;return true},listGuidanceWindows:async()=>{s.queries++;return [{id:"window:44:0",name:"Fixture document"}]},
-  claimGuidanceStop:async(id)=>{window.stopToken=id;return !window.conflict},releaseGuidanceStop:()=>s.released++,onGuidanceStop:(f)=>{window.hotkey=f;return ()=>window.hotkey=null;}};
+const platform={isDesktopRuntime:true,onOpenSkyDive:cb=>{window.launch=cb;return ()=>window.launch=null},setGuidanceWindow:async({mode})=>{s.mode=mode;return true},listGuidanceWindows:async()=>{s.queries++;return [{id:"window:44:0",name:"Fixture document"}]},
+  prepareGuidanceAccess:async(action,id)=>{
+    (s.permissionChecks??=[]).push(action);
+    if(action==="control"&&(!id||id!==window.stopToken))throw Error("missing lease");
+    if(window.holdPermission)await new Promise(resolve=>window.releasePermission=resolve);
+    return window.missing?.[action]??null;
+  },
+  claimGuidanceStop:async(id)=>{window.stopToken=id;if(window.delayLease)await new Promise(r=>window.granted=r);return !window.conflict},releaseGuidanceStop:()=>s.released++,onGuidanceStop:(f)=>{window.hotkey=f;return ()=>window.hotkey=null;}};
 if(window.useLocal)platform.funAsr=async r=>{
  if(r.op==="start")s.localId=r.id;
  if(r.id!==s.localId)throw Error("stale stream");
@@ -22,7 +71,7 @@ if(window.useLocal)platform.funAsr=async r=>{
  if(r.op==="chunk"){
    if(!(r.pcm instanceof Int16Array))throw Error("expected PCM16");
    if(r.final)s.finals=(s.finals??0)+1;
-   return {state:"ready",text:r.final?"打开日历":"中间结果"};
+   return {state:"ready",text:r.final?(window.finalWords??"打开日历"):"中间结果"};
  }
  return {state:"ready"};
 };
@@ -64,6 +113,7 @@ AudioBufferSourceNode.prototype.start=function(...args){if(this.context!==ac)s.p
 AudioBufferSourceNode.prototype.stop=function(...args){if(this.context!==ac)s.cleared=(s.cleared??0)+1;return stop.call(this,...args)};
 window.speak=async(text)=>{window.word=text; await ac.resume();gain.gain.value=0.22;await new Promise(r=>setTimeout(r,430));gain.gain.value=0;};
 Object.defineProperty(navigator,"mediaDevices",{value:{getUserMedia:async(opts)=>{
+  if(window.micDenied&&opts.audio)throw new DOMException("blocked","NotAllowedError");
   if(opts.video && opts.video.mandatory.chromeMediaSourceId!=="window:44:0")throw Error('unexpected screen');
   const stream=opts.video?canvas.captureStream(3):dest.stream.clone();s.tracks.push(...stream.getTracks());return stream;
 }}});
@@ -77,9 +127,13 @@ if(!window.openStream){
 function Locale(){window.changeLocale=useZCodeIntl().setLocale;return null}
 function Demo(){
 const [session,change]=useState("session");window.change=change;
+const [visible,show]=useState(!window.launchOnly);
+useSkyDiveLauncher(true,()=>{s.blocked=true});
+const reveal=useSkyDiveTarget(session!=="blocked",()=>show(true));
 const [draft,setDraft]=useState(submission); window.setVoiceDraft=patch=>setDraft(d=>({...d,...patch}));
 const [taskMode,setTaskMode]=useState("build");window.setTaskMode=setTaskMode;
 const [busy,setBusy]=useState(false);window.busy=setBusy;
+React.useLayoutEffect(()=>{s.busy=busy},[busy]);
 const [rows,setRows]=useState([]);window.work=(token,state="running",status="running")=>setRows([
  {kind:"turnHeader",turnId:"other",sourceCommandId:"other",state:"completedSuccess"},
  {kind:"toolCall",turnId:"other",toolName:"Unrelated",status:"success"},
@@ -88,20 +142,30 @@ const [rows,setRows]=useState([]);window.work=(token,state="running",status="run
  {kind:"toolCall",turnId:"this",toolName:"mcp__plugin_zcode-cua_computer-use__left_click",status,input:"private input"},
  {kind:"reasoning",turnId:"this",text:"private reasoning",state:"complete"}]);
 window.complete=(token,reply)=>setRows([{kind:"turnHeader",turnId:"this",sourceCommandId:token,state:"completedSuccess"},{kind:"assistantText",turnId:"this",state:"complete",text:reply}]);
-const snapshot={config:{mode:taskMode},rows:{window:rows},sessionId:session,logEpoch:"epoch",inputRouting:{mode:busy?"enqueue":"startNow"},control:{canStop:busy,activeWorks:busy?[{kind:"primaryTurn",foregroundExecutionId:"id"}]:[]}};
-return <ZCodeIntlProvider initialLocale="en-US"><Locale/><PlatformProvider platform={platform}>
+window.rejectInstant=(token,at)=>setRows([{kind:"turnHeader",turnId:"this",sourceCommandId:token,state:"failed",endedAt:at}]);
+const snapshot={config:{mode:taskMode},rows:{window:rows},sessionId:session,logEpoch:"epoch",inputRouting:{mode:busy?"enqueue":"startNow"},control:{lastError:window.failure,canStop:busy,activeWorks:busy?[{kind:"primaryTurn",foregroundExecutionId:"id"}]:[]}};
+return <ZCodeIntlProvider initialLocale="en-US"><Locale/>
 <div className="bg-background text-foreground" style={{maxWidth:690,padding:8}}>
-<LiveGuidance speechRecognition={window.useLocal?"funasr":"zenmux"} key={session} workspacePath="/fixture" sessionId={session} snapshot={snapshot} submission={draft} canSubmit={true}
+{visible&&<LiveGuidance initialText={session==="created"?s.handoff:undefined}
+ onCreateTask={text=>{s.handoff=text;change("created")}} reveal={reveal} speechRecognition={window.useLocal?"funasr":"zenmux"} key={session} workspacePath="/fixture" sessionId={session} snapshot={snapshot} submission={draft.modelSelection?draft:null} canSubmit={!!draft.modelSelection}
+ models={{
+   state:draft.catalog??{status:"ready",view:{providers:["other","zenmux"].map(providerId=>({
+     providerId,providerName:providerId,config:{},models:[{modelId:submission.modelSelection.modelId,config:{optionSpecs:{reasoningLevel:{values:["high"]}}}}]
+   }))}},
+   choose:(providerId,modelId)=>{s.selection={providerId,modelId};window.setVoiceDraft({modelSelection:s.selection})},
+   reload:()=>window.setVoiceDraft({catalog:{status:"ready",view:{providers:[]}}}),
+   openSettings:()=>s.settings=true
+ }}
  onSwitchMode={mode=>window.setVoiceDraft(mode==="plan-off"?{planEnabled:false}:{mode})}
- onStop={()=>s.stops++} onClose={()=>change(null)} insert={t=>s.inserted=t}
+ onStop={()=>s.stops++} onClose={()=>show(false)} insert={t=>s.inserted=t}
  attachmentPut={async p=>{if(p.mime!=="image/jpeg")throw Error();s.uploads++;return {ref:"test"}}}
- onSendText={async(t,o)=>{s.sent.push({t,a:o.attachments?.length??0,d:o.requestedDelivery,target:o.liveGuidance.target});
+ onSendText={async(t,o)=>{if(window.blockSend)return "blocked";if(window.failSend)throw Error("unconfirmed");s.sent.push({t,a:o.attachments?.length??0,d:o.requestedDelivery,target:o.liveGuidance.target});
    if(t.includes("Press the blue button"))await window.actOnFixture?.();
    if(window.delayAck){await new Promise(r=>window.ack=r);o.liveGuidance.onStarted(()=>s.ackStop=true)}
    if(!window.delayAck&&o.liveGuidance.target.kind==="idle")o.liveGuidance.onStarted(()=>{},"voice-"+s.sent.length);
-   return "sent"}}/>
-</div></PlatformProvider></ZCodeIntlProvider>}
-createRoot(document.getElementById('root')).render(<Demo/>);`,
+   return "sent"}}/>}
+</div></ZCodeIntlProvider>}
+createRoot(document.getElementById('root')).render(<PlatformProvider platform={platform}><Demo/></PlatformProvider>);`,
     },
     bundle: true,
     write: false,
@@ -141,12 +205,11 @@ createRoot(document.getElementById('root')).render(<Demo/>);`,
   );
   await page.goto("https://fixture.test/");
   await page.setContent('<html><body style="margin:0"><div id="root"></div></body></html>');
-  const css = (await readdir("packages/desktop/out/renderer/assets")).find(
-    (n) => n.startsWith("styles-") && n.endsWith(".css"),
-  );
+  const assetDir = process.env.ZEN_LIVE_ASSETS ?? "packages/desktop/out/renderer/assets";
+  const css = (await readdir(assetDir)).find((n) => n.startsWith("styles-") && n.endsWith(".css"));
   if (css)
     await page.addStyleTag({
-      content: await readFile("packages/desktop/out/renderer/assets/" + css, "utf8"),
+      content: await readFile(assetDir + "/" + css, "utf8"),
     });
   await page.addScriptTag({ content: bundle.outputFiles[0].text });
 }

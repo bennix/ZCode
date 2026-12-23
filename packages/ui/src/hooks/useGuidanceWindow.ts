@@ -5,13 +5,21 @@ import {
   supportsLocalWindowsCuaEntry,
 } from "@/lib/cuaPlatform.js";
 
-export function useGuidanceWindow(available: boolean, running: boolean, active: boolean) {
+export function useGuidanceWindow(
+  available: boolean,
+  running: boolean,
+  active: boolean,
+  reveal = 0,
+) {
   const platform = useOptionalPlatform();
   const dialog = useRef<HTMLDialogElement>(null);
   const [id] = useState(() => crypto.randomUUID());
   const supported = available && !!platform?.setGuidanceWindow;
   const [small, setSmall] = useState(supported);
   const compact = supported && small;
+  useLayoutEffect(() => {
+    if (reveal) setSmall(true);
+  }, [reveal]);
   // 监听失败、急停和正常停止都只回到准备状态。小窗生命周期由面板和显式展开操作决定。
   const mode = active ? "active" : running ? "preview" : "setup";
   useLayoutEffect(() => {
@@ -21,6 +29,9 @@ export function useGuidanceWindow(available: boolean, running: boolean, active: 
     else el.show();
     return () => el.close();
   }, [compact, available]);
+  useLayoutEffect(() => {
+    if (reveal && compact) dialog.current?.querySelector<HTMLElement>("[data-sky-focus]")?.focus();
+  }, [reveal, compact]);
   useLayoutEffect(() => {
     if (!compact) return;
     return () => {

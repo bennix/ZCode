@@ -30,6 +30,7 @@ import { getProviderBusinessErrorMessageId } from "@/lib/providerBusinessError.j
 import { buildErrorFeedbackDescription } from "@/lib/errorFeedbackDraft.js";
 import {
   isSuspiciousEmptyModelResultMessage,
+  isZenMuxInstantQuotaError,
   resolveOffPeakTicketExpiredBusinessCode,
 } from "@/lib/providerBusinessError.js";
 import type { ZCodeUiError } from "@/lib/zcodeUiError.js";
@@ -73,6 +74,10 @@ export function resolveChatErrorBannerDisplayMessage(
 ): string {
   if (isModelConfigMissingError(error)) {
     return intl.formatMessage({ id: "chat.error.noAvailableModel" });
+  }
+
+  if (isZenMuxInstantQuotaError(error)) {
+    return intl.formatMessage({ id: "chat.error.zenMuxInstantQuota" });
   }
 
   const providerBusinessCode =
@@ -123,6 +128,10 @@ export function ChatErrorBanner({
   const actionButtonClassName = "shrink-0";
   const iconButtonClassName = "shrink-0";
   const localizedErrorMessage = resolveChatErrorBannerDisplayMessage(error, intl);
+  // 翻译说明只用于摘要，详情和复制仍需保留平台原文及其请求编号。
+  const detail = isZenMuxInstantQuotaError(error)
+    ? [error.message, error.detail].join("\n")
+    : error.detail;
   const modelConfigMissing = isModelConfigMissingError(error);
   const hookBlocked = error.code === "fault.runtime.hookBlocked";
   if (shouldSuppressChatErrorBanner(error)) {
@@ -138,7 +147,7 @@ export function ChatErrorBanner({
       includeLogs: false,
       description: buildErrorFeedbackDescription({
         message: localizedErrorMessage,
-        detail: error.detail,
+        detail,
         traceId: error.traceId,
         formatMessage: (id: string, values?: Record<string, string>) =>
           intl.formatMessage({ id }, values),
@@ -162,7 +171,7 @@ export function ChatErrorBanner({
       await navigator.clipboard.writeText(
         buildErrorCopyText({
           message: localizedErrorMessage,
-          detail: error.detail,
+          detail,
           traceId: error.traceId,
           formatMessage: (id: string, values?: Record<string, string>) =>
             intl.formatMessage({ id }, values),
@@ -200,7 +209,14 @@ export function ChatErrorBanner({
           ) : (
             <InfoIcon aria-hidden="true" className="size-4 shrink-0" />
           )}
-          <div className="min-w-0 truncate font-medium">{localizedErrorMessage}</div>
+          <div
+            className={cn(
+              "min-w-0 font-medium",
+              isZenMuxInstantQuotaError(error) ? "break-words" : "truncate",
+            )}
+          >
+            {localizedErrorMessage}
+          </div>
         </div>
 
         {modelConfigMissing ? (
@@ -217,7 +233,7 @@ export function ChatErrorBanner({
           </Button>
         ) : null}
 
-        {!modelConfigMissing && error.detail ? (
+        {!modelConfigMissing && detail ? (
           <>
             <Button
               type="button"
@@ -242,7 +258,7 @@ export function ChatErrorBanner({
                   </DialogDescription>
                 </DialogHeader>
                 <pre className="max-h-[60vh] overflow-auto rounded-xl border border-border bg-surface px-3 py-2 text-ui-base whitespace-pre-wrap text-foreground-subtle">
-                  {error.detail}
+                  {detail}
                 </pre>
               </DialogContent>
             </Dialog>

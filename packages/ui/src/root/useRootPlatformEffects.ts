@@ -1,4 +1,5 @@
 /* oxlint-disable eslint(max-lines) -- 平台事件和分享导入共用同一生命周期。 */
+import { useSkyDiveLauncher } from "@/hooks/useSkyDiveLauncher.js";
 import { useEffect, useRef, useState } from "react";
 import { useZCodeSessionStore } from "@/store/zcodeSessionStore.js";
 import type { IPlatformService } from "@zcode/shared";
@@ -80,6 +81,9 @@ export function useRootPlatformEffects({
   intl: ReturnType<typeof import("@/i18n/IntlProvider.js").useZCodeIntl>["intl"];
   isRestoringOAuthSession: boolean;
 }) {
+  useSkyDiveLauncher(canBootstrapInitialWorkspace && hasCompletedFullTabRestore, () =>
+    toast(intl.formatMessage({ id: "chat.sky.unavailable" })),
+  );
   const didBootstrapInitialWorkspaceRef = useRef(false);
   const baseServices = useOptionalBaseWorkspaceServices();
   const pendingShareImportRef = useRef<ShareImportIntent | null>(null);

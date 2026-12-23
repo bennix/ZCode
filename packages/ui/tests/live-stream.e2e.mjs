@@ -240,6 +240,26 @@ test(
       );
       assert.equal(await target.title(), "Pressed 2");
       send({ serverContent: { turnComplete: true } });
+      // 旧版会在调用次数达到上限后断开。无新语音的调用逐条拒绝，重放过的 id 仍然忽略。
+      const ids = [...Array.from({ length: 41 }, (_, i) => "old-" + i), "gemini-2", "last"];
+      send({
+        toolCall: {
+          functionCalls: ids.map((id) => ({
+            name: "forward_voice",
+            id,
+            args: { words: "Press the blue button" },
+          })),
+        },
+      });
+      const replies = () => messages.flatMap((m) => m.toolResponse?.functionResponses ?? []);
+      await wait(() => replies().at(-1)?.id === "last");
+      assert.equal(replies().length, 43);
+      assert.ok(
+        replies()
+          .slice(1)
+          .every((r) => !r.response.accepted),
+      );
+      assert.equal(await target.title(), "Pressed 2");
       peer.terminate();
       await id("mode").waitFor();
       assert.match(await id("panel").innerText(), /Stream unavailable/);

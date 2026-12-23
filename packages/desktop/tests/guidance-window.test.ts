@@ -98,7 +98,7 @@ test(
     w.bounds = { ...workArea };
     w.unmaximize = () => {};
     assert.ok(set("setup"));
-    assert.deepEqual(w.bounds, { x: -442, y: 50, width: 424, height: 310 });
+    assert.deepEqual(w.bounds, { x: -442, y: 50, width: 424, height: 400 });
     assert.ok(w.top && w.spaces);
     set("restore");
     assert.deepEqual(w.bounds, workArea);

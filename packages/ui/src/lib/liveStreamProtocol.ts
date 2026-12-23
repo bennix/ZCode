@@ -216,9 +216,13 @@ export class VoiceTurn {
   end() {
     this.fresh = false;
   }
-  accept(id: string, words: string, input: string) {
+  // 转写可能晚到，先登记调用，插话取消也不允许同一 id 再次提交。
+  reserve(id: string) {
     if (this.seen.has(id)) return false;
     this.seen.add(id);
+    return true;
+  }
+  accept(words: string, input: string) {
     const live = this.fresh;
     this.end();
     return live && !!normalize(input) && normalize(words) === normalize(input);

@@ -60,7 +60,6 @@ import {
   InfoIcon,
   RotateCcwIcon,
   MicIcon,
-  ScanEye,
   SquareIcon,
   XIcon,
 } from "lucide-react";
@@ -100,6 +99,8 @@ import { usePromptEditorDragState } from "@/prompt-editor/usePromptEditorDragSta
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { advanceComposerDraftRevision } from "@/v4/composer/composerDraftRevision.js";
 import type { AppSlashCommand } from "@/slashCommandHelpers.js";
+import { useSkyDiveTarget } from "@/hooks/useSkyDiveLauncher.js";
+import { SkyDiveMark } from "./composer/SkyDiveMark.js";
 import { useLiveAvailable } from "@/hooks/useLiveGuidance.js";
 import { LiveGuidance } from "@/v4/composer/LiveGuidance.js";
 import { useOptionalServices } from "@/hooks/useServices.js";
@@ -383,8 +384,8 @@ interface ConversationComposerProps {
   /** Skill catalog authority；草稿预热完成后为 prewarmSessionId，不改变 task/draft 身份。 */
   skillCatalogSessionId?: string | null;
   speechRecognition: SpeechRecognitionEngine;
-  openVoiceSetup?: boolean;
-  onOpenVoiceTask?: () => void;
+  openVoiceSetup?: { text?: string };
+  onOpenVoiceTask?: (text?: string) => void;
   /** draft 态无 snapshot，但仍可 createSession 首发。 */
   draftMode?: boolean;
   /** renderer 当前草稿配置意图；只在 draftMode 下覆盖迟到的 prewarm projection。 */
@@ -660,17 +661,18 @@ function ConversationComposerImpl({
     [],
   );
   const liveAvailable = useLiveAvailable(workspaceIdentity, remoteSessionId);
-  const [liveScope, setLiveScope] = useState<string | null>(null);
+  const [liveScope, setLiveScope] = useState<{ key: string; text?: string } | null>(null);
   const showLive =
     liveAvailable &&
     navigation.entry === "conversation" &&
     !disabled &&
     listenAddToChatEvents &&
     blockingRequestId === null;
-  const liveOpen = showLive && liveScope === configPickerScopeKey;
+  const liveOpen = showLive && liveScope?.key === configPickerScopeKey;
   useEffect(() => {
-    if (openVoiceSetup && showLive) setLiveScope(configPickerScopeKey);
-    else if (!liveOpen) setLiveScope(null);
+    if (openVoiceSetup && showLive) {
+      setLiveScope({ key: configPickerScopeKey, text: openVoiceSetup.text });
+    } else if (!liveOpen) setLiveScope(null);
   }, [liveOpen, openVoiceSetup, showLive, configPickerScopeKey]);
   const voice = useDictation(
     configPickerScopeKey + "\0" + (remoteSessionId ?? ""),
@@ -685,6 +687,12 @@ function ConversationComposerImpl({
     speechRecognition,
   );
   const voiceBusy = voice.state !== "idle";
+  const revealSkyDive = useSkyDiveTarget(
+    showLive && !voiceBusy && !workcoderOpen && !knowledgeOpen && !probesOpen,
+    () => {
+      if (!liveOpen) setLiveScope({ key: configPickerScopeKey });
+    },
+  );
   const voiceButtonLabel = intl.formatMessage({
     id: voice.state === "recording" ? "chat.voice.stop" : voice.local ? "chat.voice.localStart" : "chat.voice.start",
   });
@@ -2467,15 +2475,26 @@ function ConversationComposerImpl({
             data-testid="composer-live"
             aria-pressed={liveOpen}
             disabled={voiceBusy}
-            onClick={() => setLiveScope(liveOpen ? null : configPickerScopeKey)}
+            onClick={() => setLiveScope(liveOpen ? null : { key: configPickerScopeKey })}
           >
-            <ScanEye className="size-3.5" aria-hidden />
+            <SkyDiveMark />
             {intl.formatMessage({ id: "chat.live.title" })}
           </Button>
         )}
       </nav>
       {liveOpen && (
         <LiveGuidance
+          reveal={revealSkyDive}
+          initialText={liveScope?.text}
+          models={{
+            state: modelSelectionState,
+            choose: (providerId, modelId) => handleSelectModelTrace(providerId, modelId, null),
+            reload: modelSelectionReload,
+            openSettings: onOpenModelSettings && (() => {
+              setLiveScope(null);
+              onOpenModelSettings();
+            }),
+          }}
           key={configPickerScopeKey}
           workspacePath={workspacePath}
           workspaceIdentity={workspaceIdentity}

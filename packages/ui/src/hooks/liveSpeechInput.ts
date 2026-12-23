@@ -10,7 +10,7 @@ export function liveSpeechInput(
   meter: VoiceMeter,
   stream?: FunAsrStream,
 ) {
-  const { current, setMessage, finish, setStage } = state;
+  const { current, setMessage, setStage } = state;
   const { signal } = run.abort;
   let spokenRoute: string | null = null;
   const processPhrase = async (audio: Float32Array | Promise<string>, started: string | null) => {
@@ -28,10 +28,7 @@ export function liveSpeechInput(
     const waiting = run.waiting;
     run.waiting = undefined;
     if (!waiting || signal.aborted) return;
-    if (run.armed && waiting.route !== current.current.route) {
-      finish("chat.live.changed");
-      return;
-    }
+    // 等待中的语句仍按原目标校验，先识别急停，再由投递逻辑跳过已失效的指令。
     void processPhrase(waiting.audio, waiting.route);
   };
   return (samples: Float32Array) => {
@@ -44,7 +41,11 @@ export function liveSpeechInput(
       if (!run.busy) setStage("speaking");
     }
     if (audio === "long") {
-      finish("chat.live.long");
+      // 丢掉本句的识别结果，final 仍要进入原串行流以清空 FunASR 的缓存。
+      void stream?.final();
+      spokenRoute = null;
+      if (!run.busy) setStage("listening");
+      setMessage("chat.live.long");
       return;
     }
     if (before && !run.phrases.speaking && !run.busy) setStage("listening");

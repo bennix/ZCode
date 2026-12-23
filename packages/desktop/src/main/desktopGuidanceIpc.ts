@@ -4,10 +4,13 @@ import {
   globalShortcut,
   ipcMain,
   powerMonitor,
+  shell,
+  systemPreferences,
   screen,
   type IpcMainInvokeEvent,
 } from "electron";
 import { isGuidanceWindow, setGuidanceWindow } from "./desktopGuidanceWindow.js";
+import { prepareMacGuidanceAccess } from "./nativeCuaOnboarding.js";
 import { openGuidanceSocket } from "./desktopGuidanceStream.js";
 import {
   PlatformChannels,
@@ -70,6 +73,29 @@ export function registerGuidanceIpc() {
         stopped?: boolean;
       }
     | undefined;
+  ipcMain.handle(PlatformChannels.GuidanceAccess, (event, request: unknown) => {
+    if (!request || typeof request !== "object" || !("action" in request)) return "unavailable";
+    const { action } = request;
+    if (action === "control") {
+      // 语音执行允许用户正在另一应用内工作。只有持有本次急停租约的主帧能请求引导。
+      if (
+        !lease ||
+        lease.stopped ||
+        !("id" in request) ||
+        request.id !== lease.id ||
+        lease.senderId !== event.sender.id ||
+        event.sender.isDestroyed() ||
+        event.senderFrame !== event.sender.mainFrame ||
+        !isMainApplicationWindowWebContents(event.sender.id)
+      )
+        return "unavailable";
+    } else if ((action !== "screen" && action !== "microphone") || !allowed(event)) {
+      return "unavailable";
+    }
+    return process.platform === "darwin"
+      ? prepareMacGuidanceAccess(action, { systemPreferences, shell })
+      : null;
+  });
   ipcMain.handle(PlatformChannels.GuidanceStreamOpen, (event, request: GuidanceStreamRequest) => {
     if (
       !allowed(event) ||

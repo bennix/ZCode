@@ -2,7 +2,7 @@ import type { BrowserWindow, Rectangle, Screen } from "electron";
 import type { GuidanceWindowRequest } from "@zcode/shared";
 
 type Mode = GuidanceWindowRequest["mode"];
-const heights = { setup: 310, preview: 408, active: 284 };
+const heights = { setup: 400, preview: 408, active: 284 };
 const sessions = new WeakMap<object, { id: string; update: (mode: Mode) => boolean }>();
 
 export function isGuidanceWindow(win: object) {

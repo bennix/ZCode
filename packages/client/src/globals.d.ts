@@ -330,9 +330,11 @@ declare global {
       sendGuidanceStream?: import("@zcode/shared").IPlatformService["sendGuidanceStream"];
       onGuidanceStream?: import("@zcode/shared").IPlatformService["onGuidanceStream"];
       setGuidanceWindow?: import("@zcode/shared").IPlatformService["setGuidanceWindow"];
+      prepareGuidanceAccess?: import("@zcode/shared").IPlatformService["prepareGuidanceAccess"];
       listGuidanceWindows?: import("@zcode/shared").IPlatformService["listGuidanceWindows"];
       claimGuidanceStop?: import("@zcode/shared").IPlatformService["claimGuidanceStop"];
       releaseGuidanceStop?: import("@zcode/shared").IPlatformService["releaseGuidanceStop"];
+      onOpenSkyDive?: import("@zcode/shared").IPlatformService["onOpenSkyDive"];
       onGuidanceStop?: import("@zcode/shared").IPlatformService["onGuidanceStop"];
       listComputerApplications?(): Promise<import("@zcode/shared").ComputerApplicationContext[]>;
       getApplicationIcon?(

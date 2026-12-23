@@ -208,6 +208,8 @@ export type {
   FunAsrReply,
   GuidanceStreamRequest,
   GuidanceStreamEvent,
+  GuidanceAccessAction,
+  GuidanceAccessResult,
   GuidanceWindowRequest,
   WindowControlsOverlayMetrics,
   DesktopZoomState,
