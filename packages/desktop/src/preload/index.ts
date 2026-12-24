@@ -833,6 +833,11 @@ contextBridge.exposeInMainWorld("zcode", {
   listGuidanceWindows: () => ipcRenderer.invoke(PlatformChannels.GuidanceWindows),
   claimGuidanceStop: (id: string) => ipcRenderer.invoke(PlatformChannels.GuidanceClaim, id),
   releaseGuidanceStop: (id: string) => ipcRenderer.send(PlatformChannels.GuidanceRelease, id),
+  builtinSkyfall:
+    process.platform === "darwin" && process.arch === "arm64"
+      ? (action: "check" | "open"): Promise<string | null> =>
+          ipcRenderer.invoke(PlatformChannels.BuiltinSkyfall, action)
+      : undefined,
   onOpenSkyDive: (callback: () => void) => {
     const open = () => callback();
     ipcRenderer.on(PlatformChannels.SkyDiveOpen, open);

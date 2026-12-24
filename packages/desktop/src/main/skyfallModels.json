@@ -1,0 +1,34 @@
+[
+  {
+    "name": "sherpa-onnx-v2.0.4-osx-arm64-shared.tar.bz2",
+    "dest": "voice/sherpa-onnx/sherpa-onnx-v2.0.4-osx-arm64-shared",
+    "files": [
+      "lib/libsherpa-onnx-c-api.dylib",
+      "lib/libonnxruntime.dylib"
+    ],
+    "bytes": 32212661,
+    "sha256": "c90764fa60b1a9df34e67e2770a41d1f55e7e412c0f8a38cf43415b5ab8e028e",
+    "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-v2.0.4-osx-arm64-shared.tar.bz2"
+  },
+  {
+    "name": "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2",
+    "dest": "voice/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8",
+    "files": [
+      "encoder.int8.onnx",
+      "decoder.int8.onnx",
+      "joiner.int8.onnx",
+      "tokens.txt"
+    ],
+    "bytes": 488251891,
+    "sha256": "a2bc508667e1016024d4a335627c1f3d866a0b9e70a2279fed299b18e756e3d1",
+    "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2"
+  },
+  {
+    "name": "silero_vad_v5.onnx",
+    "dest": "voice/silero_vad_v5.onnx",
+    "files": [],
+    "bytes": 2313101,
+    "sha256": "6b99cbfd39246b6706f98ec13c7c50c6b299181f2474fa05cbc8046acc274396",
+    "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad_v5.onnx"
+  }
+]

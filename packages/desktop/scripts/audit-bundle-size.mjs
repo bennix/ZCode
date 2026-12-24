@@ -35,7 +35,9 @@ function formatMiB(bytes) {
 
 const artifactStat = await stat(absoluteArtifactPath);
 const extension = extname(absoluteArtifactPath).toLowerCase();
-const limit = limitsMb[extension] ?? limitsMb.default;
+// Apple Silicon 标准包增加约 499 MiB 的语音资源以及 Skyfall 主程序。
+const voiceBudget = /-mac-arm64\.(zip|dmg)$/i.test(absoluteArtifactPath) ? 550 : 0;
+const limit = (limitsMb[extension] ?? limitsMb.default) + voiceBudget;
 const sizeMiB = artifactStat.size / 1024 / 1024;
 
 console.log(`Artifact: ${absoluteArtifactPath}`);

@@ -1,37 +1,7 @@
-import { installGuidanceFixture, startContinuousVoice } from "./fixtures/live-guidance.mjs";
+import { demo } from "./fixtures/sky-dive.mjs";
+import { startContinuousVoice } from "./fixtures/live-guidance.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chromium } from "playwright-core";
-
-async function demo(t, local = false) {
-  const browser = await chromium.launch({ channel: "chrome", headless: true });
-  t.after(() => browser.close());
-  const page = await browser.newPage({ viewport: { width: 424, height: 400 } });
-  page.setDefaultTimeout(5000);
-  const errors = [];
-  page.on("pageerror", (e) => errors.push(e.message));
-  t.after(() => assert.deepEqual(errors, []));
-  await page.addInitScript((value) => {
-    window.launchOnly = true;
-    window.useLocal = value;
-  }, local);
-  await installGuidanceFixture(page);
-  const id = (name) => page.getByTestId("sky-" + name);
-  const input = id("input");
-  await page.waitForFunction(() => !!window.launch);
-  assert.equal(await input.count(), 0);
-  await page.evaluate(() => launch());
-  await input.waitFor();
-  const preview = async (value) => {
-    await input.fill(value);
-    await input.press("Enter");
-  };
-  const shot = async (name) => {
-    if (process.env.ZEN_LIVE_SHOTS)
-      await page.screenshot({ path: process.env.ZEN_LIVE_SHOTS + "/sky-" + name + ".png" });
-  };
-  return { page, id, input, preview, shot };
-}
 test("launcher focuses a single local composer, preview never opens devices or sends text", async (t) => {
   const { page, id, input, preview, shot } = await demo(t);
   assert.ok(await input.evaluate((el) => el === document.activeElement));

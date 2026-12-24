@@ -33,9 +33,11 @@ export function liveSetup(
   plugin: boolean,
   enablePlugin: (() => Promise<void>) | undefined,
   route: string | null,
+  recovery?: { reason: string; label: string; run?: () => Promise<void> },
 ) {
   const { submission } = props;
   if (!submission) return { reason: "selectModel" };
+  if (recovery && !submission.planEnabled && submission.mode !== "plan") return recovery;
   if (!supportsLiveSubmission(submission.mode, submission.planEnabled)) {
     if (submission.planEnabled || submission.mode === "plan")
       return {

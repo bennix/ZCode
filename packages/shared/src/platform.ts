@@ -694,6 +694,7 @@ export interface IPlatformService {
   listGuidanceWindows?(): Promise<Array<{ id: string; name: string }>>;
   claimGuidanceStop?(id: string): Promise<boolean>;
   releaseGuidanceStop?(id: string): void;
+  builtinSkyfall?(action: "check" | "open"): Promise<string | null>;
   /** 仅向当前主窗口请求展示面板，不授权采集或执行。 */
   onOpenSkyDive?(listener: () => void): () => void;
   onGuidanceStop?(listener: (id: string) => void): () => void;

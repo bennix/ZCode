@@ -48,7 +48,7 @@ export function previewSkyDive(input: string, locale: string, now = new Date()):
   if (result === null) return { ...local, invalid: "math" };
   if (result !== undefined) return { ...local, answer: result };
   const steps = text
-    .split(/(?:[;；\n]+|[，,。]?(?:然后|接着|随后)|\b(?:and\s+)?then\b)/iu)
+    .split(/(?:[;；\n]+|[，,。]?\s*(?:然后|接着|随后|\b(?:and\s+)?then\b))/iu)
     .map((step) => step.trim())
     .filter(Boolean);
   return {

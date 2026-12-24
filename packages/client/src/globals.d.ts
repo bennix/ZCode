@@ -334,6 +334,7 @@ declare global {
       listGuidanceWindows?: import("@zcode/shared").IPlatformService["listGuidanceWindows"];
       claimGuidanceStop?: import("@zcode/shared").IPlatformService["claimGuidanceStop"];
       releaseGuidanceStop?: import("@zcode/shared").IPlatformService["releaseGuidanceStop"];
+      builtinSkyfall?: import("@zcode/shared").IPlatformService["builtinSkyfall"];
       onOpenSkyDive?: import("@zcode/shared").IPlatformService["onOpenSkyDive"];
       onGuidanceStop?: import("@zcode/shared").IPlatformService["onGuidanceStop"];
       listComputerApplications?(): Promise<import("@zcode/shared").ComputerApplicationContext[]>;

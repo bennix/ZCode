@@ -424,6 +424,7 @@ export const PlatformChannels = {
   GuidanceStreamOpen: "zencode:guidance-stream-open",
   GuidanceStreamSend: "zencode:guidance-stream-send",
   GuidanceStreamEvent: "zencode:guidance-stream-event",
+  BuiltinSkyfall: "zencode:builtin-skyfall",
   SkyDiveReady: "zencode:skydive-ready",
   SkyDiveOpen: "zencode:skydive-open",
   GuidanceWindowMode: "zencode:guidance-window-mode",
@@ -1182,6 +1183,7 @@ export interface PlatformChannelMap {
     request: import("./platform.js").GuidanceStreamEvent;
     response: void;
   };
+  [PlatformChannels.BuiltinSkyfall]: { request: "check" | "open"; response: string | null };
   [PlatformChannels.SkyDiveReady]: { request: void; response: void };
   [PlatformChannels.SkyDiveOpen]: { request: void; response: void };
   [PlatformChannels.GuidanceWindowMode]: {

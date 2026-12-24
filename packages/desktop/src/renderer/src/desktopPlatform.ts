@@ -168,6 +168,7 @@ export function createDesktopPlatform(options: {
     listGuidanceWindows: () => window.zcode.listGuidanceWindows?.() ?? Promise.resolve([]),
     claimGuidanceStop: (id) => window.zcode.claimGuidanceStop?.(id) ?? Promise.resolve(false),
     releaseGuidanceStop: (id) => window.zcode.releaseGuidanceStop?.(id),
+    builtinSkyfall: window.zcode.builtinSkyfall,
     onOpenSkyDive: (listener) => window.zcode.onOpenSkyDive?.(listener) ?? (() => {}),
     onGuidanceStop: (listener) => window.zcode.onGuidanceStop?.(listener) ?? (() => {}),
     listComputerApplications: () => {

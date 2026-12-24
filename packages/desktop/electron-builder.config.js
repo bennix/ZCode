@@ -1,9 +1,11 @@
 import { verifyWorkbenchBundle, stageWorkbenchBundle } from "./scripts/prepare-code-workbench.mjs";
+import { stageSkyfallModels } from "./scripts/stage-skyfall-models.mjs";
+import { stageSkyfall } from "./scripts/stage-skyfall.mjs";
 import { stageWindowsFunAsr } from "./scripts/windows-funasr.mjs";
 import { signBundledNativeFiles } from "./scripts/sign-bundled-native.mjs";
 /* eslint-disable max-lines -- Electron Builder config keeps related packaging hooks together so build order stays explicit. */
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { readdir, writeFile } from "node:fs/promises";
+import { cp, readdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createRequire } from "node:module";
@@ -593,6 +595,14 @@ export default {
     await stageElectronNotices(context.appOutDir, resources, framework.version);
   },
   afterPack: async (context) => {
+    if (context.electronPlatformName === "darwin" && targetPlatform.arch === "arm64") {
+      const resources = resolvePackagedResourcesDir(context);
+      await stageSkyfall(resolve(resources, "../Helpers"));
+      await stageSkyfallModels(resolve(resources, "skyfall-models"));
+      await cp(resolve(import.meta.dirname, "resources/skyfall"), resolve(resources, "skyfall-notices"), {
+        recursive: true,
+      });
+    }
     const packagedWorkbenchPath = resolve(resolvePackagedResourcesDir(context), "code-workbench");
     await runTimedAsync("afterPack:stageWorkbenchBundle", () =>
       stageWorkbenchBundle(
@@ -769,6 +779,8 @@ export default {
     // CUA Helper 在独立 job 中已完成 Developer ID 签名和 notarization staple；
     // electron-builder 若再次签名嵌套 Helper 会改变 CDHash，使最终用户包中的 staple 失效。
     signIgnore: [
+      // Skyfall 完整保留上游已核验的 Developer ID 签名及嵌套库身份。
+      "/Contents/Helpers/Skyfall[.]app(/|$)",
       "[/\\\\]Contents[/\\\\]Resources[/\\\\]glm([/\\\\]|$)",
       "[/\\\\]Contents[/\\\\]Resources[/\\\\]tools([/\\\\]|$)",
       "[/\\\\]Contents[/\\\\]Resources[/\\\\]code-workbench([/\\\\]|$)",

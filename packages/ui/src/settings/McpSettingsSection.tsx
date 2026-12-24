@@ -28,6 +28,8 @@ import { ControlHintTooltip } from "@/ControlHintTooltip.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { useConfirmDialog } from "@/hooks/useConfirmDialog.js";
 import { logger } from "@/logger.js";
+import { SkyfallSetup } from "./SkyfallSetup.js";
+import { resolveComputerUseAvailability } from "./computerUseAvailability.js";
 import { McpServerForm } from "@/settings/McpServerForm.js";
 import { McpServerList, McpStatusDot } from "@/settings/McpServerList.js";
 import {
@@ -1445,6 +1447,27 @@ export function McpSettingsSection({
         </div>
       ) : null}
 
+      {platform.builtinSkyfall &&
+        scopeFilter === "user" &&
+        mcpProjectionReady &&
+        isConfigLoaded &&
+        activeWorkspacePath &&
+        (!query.trim() || "skyfall".includes(query.trim().toLowerCase())) &&
+        resolveComputerUseAvailability({
+          isDesktop: platform.isDesktopRuntime,
+          isMacDesktop: true,
+          remoteSessionId,
+          remoteTarget,
+          workspaceIdentity: activeWorkspaceIdentity,
+        }).kind === "local-macos" && (
+          <SkyfallSetup
+            key={activeWorkspaceKey}
+            workspaceKey={activeWorkspaceKey}
+            source={DEFAULT_MCP_SOURCE}
+            bridge={platform.builtinSkyfall}
+            existing={servers.some((server) => server.name.toLowerCase() === "skyfall")}
+          />
+        )}
       {!mcpProjectionReady ? (
         <PluginLoadingState label={intl.formatMessage({ id: "common.loading" })} />
       ) : hasEmptySearchResult ? (

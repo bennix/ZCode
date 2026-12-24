@@ -145,3 +145,17 @@ test("waiting for the end of a valid long phrase does not exhaust its audio budg
   for (let i = 0; i < 78; i++) assert.equal(gate.push(silence), null);
   assert.ok(gate.push(silence) instanceof Float32Array);
 });
+
+test("mixed stop commands only stop as a complete utterance", () => {
+  const gate = new GuidanceGate();
+  for (const words of [
+    "停止 listening",
+    "Stop 监听！",
+    "SkyDive，停止",
+    "Skyfall stop listening",
+    "请 stop",
+  ]) {
+    assert.equal(gate.decide(words, true, 100), "stop");
+  }
+  assert.equal(gate.decide("在 Notes 输入 stop 监听", true, 200), "send");
+});

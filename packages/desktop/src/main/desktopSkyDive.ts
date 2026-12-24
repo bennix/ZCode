@@ -1,9 +1,13 @@
+import { access, constants } from "node:fs/promises";
+import { resolve } from "node:path";
+import { prepareSkyfallModels } from "./skyfallModels.js";
 import {
   app,
   BrowserWindow,
   globalShortcut,
   ipcMain,
   nativeImage,
+  shell,
   Tray,
   type IpcMainEvent,
   type WebFrameMain,
@@ -69,6 +73,45 @@ export function installSkyDive(
     }
   };
   app.on("browser-window-focus", focused);
+  ipcMain.handle(
+    PlatformChannels.BuiltinSkyfall,
+    async ({ sender, senderFrame }, action: unknown) => {
+      if (
+        disposed ||
+        sender.isDestroyed() ||
+        !senderFrame ||
+        senderFrame !== sender.mainFrame ||
+        !isMainApplicationWindowWebContents(sender.id) ||
+        process.arch !== "arm64" ||
+        !(Number.parseInt(process.getSystemVersion(), 10) >= 27) ||
+        (action !== "check" && action !== "open")
+      )
+        return null;
+      const bundle = app.isPackaged
+        ? resolve(process.resourcesPath, "../Helpers/Skyfall.app")
+        : resolve(app.getAppPath(), "../../.zcode-runtime/skyfall/Skyfall.app");
+      const command = resolve(bundle, "Contents/MacOS/Skyfall");
+      try {
+        await access(command, constants.X_OK);
+        if (action === "open") {
+          const models = app.isPackaged
+            ? resolve(process.resourcesPath, "skyfall-models")
+            : resolve(app.getAppPath(), "../../.zcode-runtime/skyfall/voice-stage");
+          await prepareSkyfallModels(models, resolve(app.getPath("appData"), "Skyfall/models"));
+          if (
+            disposed ||
+            sender.isDestroyed() ||
+            senderFrame !== sender.mainFrame ||
+            (await shell.openPath(bundle))
+          )
+            return null;
+        }
+        return command;
+      } catch {
+        return null;
+      }
+    },
+  );
   ipcMain.on(PlatformChannels.SkyDiveReady, onReady);
   let registered = false;
   try {
@@ -89,6 +132,7 @@ export function installSkyDive(
   app.once("will-quit", () => {
     disposed = true;
     app.removeListener("browser-window-focus", focused);
+    ipcMain.removeHandler(PlatformChannels.BuiltinSkyfall);
     ipcMain.removeListener(PlatformChannels.SkyDiveReady, onReady);
     if (registered) globalShortcut.unregister(accelerator);
     tray?.destroy();

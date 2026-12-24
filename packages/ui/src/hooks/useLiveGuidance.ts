@@ -13,6 +13,7 @@ import { bindLiveStop, captureWindowAndVoice } from "@/lib/liveCapture.js";
 import { startLiveStream } from "@/lib/liveStream.js";
 import { deliverVoice, type Run, type Stage, type Source } from "./deliverVoice.js";
 import { GuidanceGate, SpeechGate, liveRoute } from "@/lib/liveGuidance.js";
+import { useLiveModeRecovery } from "./useLiveModeRecovery.js";
 import { liveSetup, type LiveContext } from "./liveSetup.js";
 export type { LiveContext } from "./liveSetup.js";
 export function useLiveAvailable(identity?: string, remote?: string) {
@@ -59,7 +60,8 @@ export function useLiveGuidance(props: LiveContext) {
         }
       : undefined;
   const route = liveRoute(props.snapshot, props.sessionId);
-  const setup = liveSetup(props, plugin, enablePlugin, route);
+  const recovery = useLiveModeRecovery(props, route, available, services?.zcodeAgentService);
+  const setup = liveSetup(props, plugin, enablePlugin, route, recovery);
   const allowed = available && !setup;
   const current = useRef({ props, allowed, route, intl });
   const video = useRef<HTMLVideoElement>(null);
@@ -153,7 +155,7 @@ export function useLiveGuidance(props: LiveContext) {
     // 刷新插件列表时状态暂不可读，此时禁止投递。只有确认已禁用才结束监听。
     if (active.current?.armed && pluginState === false) finish("chat.live.plugin", true);
     if (active.current?.armed && props.snapshot?.config?.mode === "yolo")
-      finish("chat.live.taskYolo", true);
+      finish("", true);
   });
 
   async function list() {
@@ -180,6 +182,7 @@ export function useLiveGuidance(props: LiveContext) {
 
   const delivery = {
     current,
+    translate: platform?.builtinSkyfall ? services?.zcodeAgentService : undefined,
     prepareAccess: platform?.prepareGuidanceAccess,
     video,
     setCommand: local.setCommand,

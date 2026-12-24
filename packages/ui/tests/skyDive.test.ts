@@ -33,3 +33,14 @@ test("the preview preserves full instructions and flags side effects in either l
     assert.ok(preview(text).sensitive, text);
   assert.ok(!preview("open calendar").sensitive);
 });
+
+test("mixed Chinese and English keep identifiers across preview steps", () => {
+  for (const locale of ["en-US", "zh-CN"]) {
+    const preview = previewSkyDive(
+      "用 Skyfall 打开 Safari，then 搜索机器学习, and then send 给 Alice",
+      locale,
+    );
+    assert.deepEqual(preview.steps, ["用 Skyfall 打开 Safari", "搜索机器学习", "send 给 Alice"]);
+    assert.equal(preview.sensitive, true);
+  }
+});

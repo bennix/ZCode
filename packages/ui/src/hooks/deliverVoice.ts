@@ -4,6 +4,12 @@ import type { AttachmentRef } from "@zcode/shared/zcode-protocol-v4";
 import type { useOptionalServices } from "./useServices.js";
 import type { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import type { LiveContext } from "./useLiveGuidance.js";
+import {
+  isVoiceFiller,
+  englishAction,
+  needsEnglishAction,
+  translationPrompt,
+} from "../lib/skyfallEnglish.js";
 import { sampleWindow, speechWave } from "@/lib/liveCapture.js";
 import type { GuidanceGate, SpeechGate } from "@/lib/liveGuidance.js";
 export type Source = { id: string; name: string };
@@ -50,6 +56,7 @@ export async function deliverVoice(
         intl: ReturnType<typeof useZCodeIntl>["intl"];
       };
     };
+    translate?: NonNullable<ReturnType<typeof useOptionalServices>>["zcodeAgentService"];
     prepareAccess?: IPlatformService["prepareGuidanceAccess"];
     video: { current: HTMLVideoElement | null };
     service:
@@ -97,6 +104,7 @@ export async function deliverVoice(
       return;
     }
     const text = result.text.trim();
+    if (!run.single && isVoiceFiller(text)) return;
     setWords(text);
     if (!text) {
       setMessage("chat.voice.empty");
@@ -140,6 +148,41 @@ export async function deliverVoice(
       skipPhrase();
       return;
     }
+    let action = "";
+    if (state.translate && needsEnglishAction(text)) {
+      setMessage("chat.live.translating");
+      try {
+        const result = await state.translate.generateWorkspaceText({
+          workspacePath: p.workspacePath,
+          workspaceIdentity: p.workspaceIdentity,
+          selection: p.submission.modelSelection,
+          querySource: "skyfall-english",
+          prompt: translationPrompt(text),
+          maxOutputTokens: 2048,
+        });
+        if (signal.aborted) return;
+        if (result.toolCalls?.length || result.finishReason === "length")
+          throw Error("Incomplete translation");
+        const translated = englishAction(text, result.text);
+        if (translated === null) {
+          if (run.single) finish("chat.live.unclearAction");
+          else setMessage("chat.live.unclearAction");
+          return;
+        }
+        action = translated;
+      } catch {
+        if (signal.aborted) return;
+        if (run.single) finish("chat.live.translationFailed");
+        else setMessage("chat.live.translationFailed");
+        return;
+      }
+      // 转换期间可能切换了前台执行，不能把旧译文投递给新任务。
+      if (!ready()) {
+        skipPhrase();
+        return;
+      }
+      setMessage("");
+    }
     const frame =
       source && !guide && run.allowFrame && video.current
         ? sampleWindow(video.current, run.lastGrid)
@@ -171,7 +214,7 @@ export async function deliverVoice(
     // 实时回调在连接时创建，语言切换后必须按投递当下的词典生成提示及插件显示名。
     const { intl } = current.current;
     const label = intl.formatMessage({ id: "chat.toolbar.control.computer" });
-    const prompt = source
+    const originalPrompt = source
       ? intl.formatMessage(
           { id: "chat.live.prompt" },
           { target: JSON.stringify(plain(source.name)), words: plain(text) },
@@ -180,6 +223,11 @@ export async function deliverVoice(
           { id: run.single ? "chat.sky.prompt" : "chat.live.systemPrompt" },
           { words: plain(text) },
         );
+    const prompt = action
+      ? originalPrompt +
+        " " +
+        intl.formatMessage({ id: "chat.live.englishAction" }, { action: JSON.stringify(action) })
+      : originalPrompt;
     // 引导沿用当前产品轮次。执行 id 和原始命令 id 不同，不能用前者查找回合。
     const guidedTurn = guide
       ? p.snapshot?.rows.window.findLast(

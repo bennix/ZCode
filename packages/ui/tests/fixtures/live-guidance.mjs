@@ -56,7 +56,7 @@ import {useZCodeIntl,ZCodeIntlProvider} from "./packages/ui/src/i18n/IntlProvide
 import {PlatformProvider} from "./packages/ui/src/hooks/usePlatform.tsx";
 window.stats={tracks:[],sent:[],uploads:0,stops:0,released:0,queries:0,asr:0};
 const s=window.stats;
-const platform={isDesktopRuntime:true,onOpenSkyDive:cb=>{window.launch=cb;return ()=>window.launch=null},setGuidanceWindow:async({mode})=>{s.mode=mode;return true},listGuidanceWindows:async()=>{s.queries++;return [{id:"window:44:0",name:"Fixture document"}]},
+const platform={isDesktopRuntime:true,get builtinSkyfall(){return window.translateSkyfall},onOpenSkyDive:cb=>{window.launch=cb;return ()=>window.launch=null},setGuidanceWindow:async({mode})=>{s.mode=mode;return true},listGuidanceWindows:async()=>{s.queries++;return [{id:"window:44:0",name:"Fixture document"}]},
   prepareGuidanceAccess:async(action,id)=>{
     (s.permissionChecks??=[]).push(action);
     if(action==="control"&&(!id||id!==window.stopToken))throw Error("missing lease");
@@ -193,7 +193,7 @@ createRoot(document.getElementById('root')).render(<PlatformProvider platform={p
               path === "settings"
                 ? 'export const useProviderSettingsView=()=>({state:{status:"ready",view:{providers:window.openStream?["https://api.openai.com/v1","https://generativelanguage.googleapis.com"].map(url=>({enabled:true,effectiveConfig:{api:{baseUrl:url}}})):[{enabled:true,providerId:"zenmux",templateId:"zenmux",effectiveConfig:{api:{baseUrl:"https://zenmux.ai/api/v1"}}}]}}})'
                 : path === "services"
-                  ? "export const useOptionalServices=()=>({providerSettingsService:{transcribeDictation:window.asr}})"
+                  ? "export const useOptionalServices=()=>({zcodeAgentService:{setMode:async p=>{window.stats.restore=p;if(window.rejectRestore)throw Error();window.setTaskMode(p.mode)},generateWorkspaceText:p=>window.translateSkyfall(p)},providerSettingsService:{transcribeDictation:window.asr}})"
                   : 'export const usePluginManagementStore=f=>f({workspacePath:"/fixture",plugins:[{id:"computer-use@zcode-plugins-official",enabled:true}]})',
           }));
         },

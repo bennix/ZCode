@@ -90,8 +90,13 @@ function normalized(text: string) {
     .replace(/[\s。！!.,，?？]+$/u, "");
 }
 export function voiceStop(text: string) {
-  return /^(?:停|停止|停一下|停止执行|紧急停止|停止操作|取消操作|取消|取消监听|停止监听|结束协作|stop|stop now|emergency stop|cancel|stop listening)$/u.test(
-    normalized(text),
+  // 混说时转写可能在唤醒词后插入标点。只匹配完整口令，避免吞掉“输入 stop”等正文。
+  const command = normalized(text).replace(
+    /^(?:sky\s*(?:dive|fall)|请|please)(?:[，,。:：\s]+|(?=[停取结请]))/u,
+    "",
+  );
+  return /^(?:stop\s*(?:监听|执行|操作)|停止\s*listening|停|停止|停一下|停止执行|紧急停止|停止操作|取消操作|取消|取消监听|停止监听|结束协作|stop|stop now|emergency stop|cancel|stop listening)$/u.test(
+    command,
   );
 }
 export class GuidanceGate {

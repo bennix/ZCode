@@ -26,13 +26,16 @@ async function launcher(conflict = false) {
               path === "electron"
                 ? `import {EventEmitter} from "node:events";
             export const app=new EventEmitter(),ipcMain=new EventEmitter(),windows=[],hotkeys=new Map(),trays=[];
+            export const shell={openPath:async()=>""};
+            ipcMain.handle=ipcMain.on.bind(ipcMain);
+            ipcMain.removeHandler=ipcMain.removeAllListeners.bind(ipcMain);
             export const BrowserWindow={getAllWindows:()=>windows};
             export const nativeImage={createEmpty:()=>({})};
             export class Tray extends EventEmitter { constructor(){super();trays.push(this)} setTitle(){} setToolTip(){} destroy(){this.destroyed=true} }
             export const globalShortcut={register:(key,f)=>{if(${conflict})return false;hotkeys.set(key,f);return true},
               unregister:key=>hotkeys.delete(key)};`
                 : path === "@zcode/shared"
-                  ? 'export const PlatformChannels={SkyDiveOpen:"open",SkyDiveReady:"ready"}'
+                  ? 'export const PlatformChannels={BuiltinSkyfall:"builtin",SkyDiveOpen:"open",SkyDiveReady:"ready"}'
                   : "export const isMainApplicationWindowWebContents=id=>id<3;",
           }));
         },

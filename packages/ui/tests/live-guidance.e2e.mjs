@@ -184,15 +184,30 @@ test("compact setup explains the current permission gate without starting captur
       window.changeLocale("zh-CN");
       window.setTaskMode("yolo");
     });
+    await page.evaluate(() => busy(true));
     await page.getByText(/当前任务仍处于完全访问/).waitFor();
+    await page.waitForFunction(() => stats.busy);
     assert.ok(await start.isDisabled());
     assert.ok(await page.getByTestId("live-expand").isVisible());
     assert.deepEqual(
       await page.evaluate(() => [stats.tracks.length, stats.mode, stats.sent.length]),
       [0, "setup", 0],
     );
-    await page.evaluate(() => window.setTaskMode("build"));
-    await start.and(page.locator(":enabled")).waitFor();
+    await page.evaluate(() => {
+      busy(false);
+      window.rejectRestore = true;
+    });
+    await start.filter({ hasText: /恢复变更前确认/ }).click();
+    await page.getByText(/恢复失败/).waitFor();
+    await page.evaluate(() => {
+      window.rejectRestore = false;
+    });
+    await start.click();
+    await start.filter({ hasText: /开始监听并执行/ }).waitFor();
+    assert.deepEqual(
+      await page.evaluate(() => [stats.restore.sessionId, stats.restore.mode, stats.sent.length]),
+      ["session", "build", 0],
+    );
     assert.equal(await page.evaluate(() => stats.tracks.length), 0);
   } finally {
     await browser.close();
