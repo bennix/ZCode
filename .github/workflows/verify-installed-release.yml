@@ -54,10 +54,10 @@ jobs:
         include:
           - runner: windows-latest
             arch: x64
-            sha256: 1b712bc474e0cd6f7570bd60e5d53f52b670f01b6ff8bc052465ec7a1bcea59f
+            sha256: a27c71a3900e13746cd78dbbd43202598ccd56f0f971a8f31b5cdff03f677957
           - runner: windows-11-arm
             arch: arm64
-            sha256: 5eda8ba6483e2e777ce8d9b32df0bd68492db43e76f7327a9ccce74095be71cf
+            sha256: 4610fcf070391d9ae9fcdb116cf11aeb4fb5a867cfcfa1962da54179e02637aa
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     steps:
@@ -166,10 +166,10 @@ jobs:
         include:
           - runner: ubuntu-24.04
             arch: amd64
-            sha256: e5ffd6555df3016fa5e0d0f85bb6de2e61a878f121103332eafbfbe1beba027d
+            sha256: 5b3ca5ad62eff2e77218367d74d34c4b8eefeb0942f883ff54cece3b3090f098
           - runner: ubuntu-24.04-arm
             arch: arm64
-            sha256: d12dfa9e36bdb62839baa9718dbb566b4efa4afb100b288b6983ec8e75b06ded
+            sha256: 566e0535f339f6a086ea0d312919a22ce873f391a0aec6480d491d306b18ca57
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     steps:
@@ -231,10 +231,10 @@ jobs:
         include:
           - runner: ubuntu-24.04
             arch: x86_64
-            sha256: d892a1813df8d93fb860e6ad57234bfa811b8b499b8694647898fe7c45977118
+            sha256: 916435a18dbf90d885a82bcd9bef6ab39d92409a717377d2cd02b555365ff70c
           - runner: ubuntu-24.04-arm
             arch: aarch64
-            sha256: 96644718f48845d126ab7b11f53b766c62171ddce21b4025a7fa49a41b657dc1
+            sha256: e9b98bdbbce2acefd1dc51683c38b81e498c1b1effa278790af98787d19422db
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     steps:
