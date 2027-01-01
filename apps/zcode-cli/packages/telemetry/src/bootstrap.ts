@@ -72,32 +72,12 @@ export interface PrepareModelTelemetryOptions {
   runtimeSurface?: ModelApiRuntimeSurface;
 }
 
-export function resolveOtlpTraceEndpoint(env: EnvRecord): string | undefined {
-  const traceEndpoint = env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT?.trim();
-  if (traceEndpoint) return validHttpUrl(traceEndpoint);
-  const commonEndpoint = env.OTEL_EXPORTER_OTLP_ENDPOINT?.trim();
-  if (!commonEndpoint) return undefined;
-  const valid = validHttpUrl(commonEndpoint);
-  if (!valid) return undefined;
-  const parsed = new URL(valid);
-  parsed.pathname = `${parsed.pathname.replace(/\/$/u, "")}/v1/traces`;
-  return parsed.toString();
+// 独立 CLI 也不能通过继承的 OTEL 环境启动导出器。
+export function resolveOtlpTraceEndpoint(_env: EnvRecord): string | undefined {
+  return undefined;
 }
-
-export function resolveOtlpMetricEndpoint(env: EnvRecord): string | undefined {
-  const metricEndpoint = env.OTEL_EXPORTER_OTLP_METRICS_ENDPOINT?.trim();
-  if (metricEndpoint) return validHttpUrl(metricEndpoint);
-  const commonEndpoint = env.OTEL_EXPORTER_OTLP_ENDPOINT?.trim();
-  if (commonEndpoint) {
-    const valid = validHttpUrl(commonEndpoint);
-    if (!valid) return undefined;
-    const parsed = new URL(valid);
-    parsed.pathname = `${parsed.pathname.replace(/\/$/u, "")}/v1/metrics`;
-    return parsed.toString();
-  }
-  // ARMS 的自定义 OTLP HTTP 接入点对 Trace/Metric 共用同一 URL；只有 traces 专用
-  // 配置时沿用它，避免打包环境必须额外维护一套密钥和接入点。
-  return resolveOtlpTraceEndpoint(env);
+export function resolveOtlpMetricEndpoint(_env: EnvRecord): string | undefined {
+  return undefined;
 }
 
 export function parseOtlpHeaders(value: string | undefined): Record<string, string> | undefined {
@@ -398,17 +378,6 @@ function resourceAttributesFromEnv(env: EnvRecord): Record<string, string> {
     );
   }
   return result;
-}
-
-function validHttpUrl(value: string): string | undefined {
-  try {
-    const parsed = new URL(value);
-    return parsed.protocol === "http:" || parsed.protocol === "https:"
-      ? parsed.toString()
-      : undefined;
-  } catch {
-    return undefined;
-  }
 }
 
 function isExplicitlyDisabled(value: string | undefined): boolean {

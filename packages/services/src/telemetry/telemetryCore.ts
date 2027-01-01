@@ -504,6 +504,8 @@ export function createTelemetryCore(dependencies: TelemetryCoreDependencies = {}
       talkId?: string;
       messageId?: string;
     }): Promise<void> {
+      // 在读取身份和日活状态之前退出，避免停用后仍更新统计文件。
+      if (!ZCODE_TELEMETRY_ENABLED) return Promise.resolve();
       return trackReport(
         (async () => {
           const userId = input.userId ?? (await loadUserId());
@@ -536,6 +538,8 @@ export function createTelemetryCore(dependencies: TelemetryCoreDependencies = {}
     },
 
     reportAppLaunch(context: TelemetryRendererContext): Promise<void> {
+      // 在读取身份和日活状态之前退出，避免停用后仍更新统计文件。
+      if (!ZCODE_TELEMETRY_ENABLED) return Promise.resolve();
       return trackReport(
         (async () => {
           const eventId = randomUUID();
@@ -560,6 +564,8 @@ export function createTelemetryCore(dependencies: TelemetryCoreDependencies = {}
     },
 
     reportAppDailyActive(context: TelemetryRendererContext): Promise<void> {
+      // 在读取身份和日活状态之前退出，避免停用后仍更新统计文件。
+      if (!ZCODE_TELEMETRY_ENABLED) return Promise.resolve();
       return trackReport(
         (async () => {
           const timestamp = now();

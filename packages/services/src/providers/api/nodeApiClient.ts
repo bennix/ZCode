@@ -70,7 +70,16 @@ function resolveRequestHeaders(
 
   // ZCode 后端请求以前只有部分业务路径手动补来源头。
   // 统一在 ApiClient 出口按 endpoint origin 注入，避免 OAuth/config/billing/snapshot 等链路遗漏。
-  return withZCodeEndpointHeaders(headers, endpointOrigin);
+  const merged = new Headers(withZCodeEndpointHeaders(headers, endpointOrigin));
+  // 公开配置不能继承来源头或调用方注入的设备标识。计费等接口仍沿用原契约。
+  const path = new URL(resolveUrl(requestInput)).pathname.replace(/\/+$/, "");
+  if (path === "/api/v1/client/configs" || path === "/api/v1/client/scenes") {
+    const names = Array.from(merged.keys());
+    for (const name of names) {
+      if (name.startsWith("x-device-")) merged.delete(name);
+    }
+  }
+  return merged;
 }
 
 export class NodeApiClient implements ApiClient {

@@ -9,7 +9,6 @@ import {
 export function createDesktopHelpConfigReader(options: {
   resolveEndpointOrigin: () => Promise<string>;
   appVersion: string;
-  deviceMid: string;
 }) {
   const read = createHelpAppConfigReader({ fetchImpl: (input, init) => net.fetch(input instanceof URL ? input.toString() : input, init) });
   return async () => {
@@ -23,7 +22,7 @@ export function createDesktopHelpConfigReader(options: {
       buildZCodeSourceHeadersFromContext({
         endpointOrigin,
         appVersion: options.appVersion,
-        deviceMid: options.deviceMid,
+        // 公开配置只发送版本与平台等兼容性信息。
         platform: process.platform,
         arch: process.arch,
         releaseChannel: ZCODE_ENV,

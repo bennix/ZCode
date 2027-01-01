@@ -79,7 +79,6 @@ export function createDesktopContextPromptRollout(options: {
 
 export function createElectronDesktopContextPromptConfigFetcher(options: {
   appVersion: string;
-  deviceMid: string;
   resolveEndpointOrigin: () => Promise<string>;
 }): (signal: AbortSignal) => Promise<unknown> {
   return async (signal) => {
@@ -113,7 +112,7 @@ export function createElectronDesktopContextPromptConfigFetcher(options: {
       const sourceHeaders = buildZCodeSourceHeadersFromContext({
         appVersion: options.appVersion,
         arch: process.arch,
-        deviceMid: options.deviceMid,
+        // 公开配置只发送版本与平台等兼容性信息。
         endpointOrigin,
         platform: process.platform,
         releaseChannel: ZCODE_ENV,

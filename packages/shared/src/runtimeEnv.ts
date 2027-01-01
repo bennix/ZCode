@@ -168,20 +168,11 @@ function captureZCodeAgentTelemetryEnv(env: Record<string, string | undefined>):
   Object.assign(capturedZCodeAgentTelemetryEnv, readZCodeAgentTelemetryEnv(env));
 }
 
-/**
- * 只提取供 Agent telemetry bootstrap 使用的配置。宿主可在经过通用 env 清洗后，
- * 将这组值定向传给 host/Agent；不得把它并入 Bash/MCP 的 tool env。
- */
+// 隐私版保留原有清理流程，但不把继承的遥测配置转交给 Host 或 Agent。
 export function readZCodeAgentTelemetryEnv(
-  env: Record<string, string | undefined>,
+  _env: Record<string, string | undefined>,
 ): Record<string, string> {
-  const telemetryEnv: Record<string, string> = {};
-  for (const key of SANITIZED_RUNTIME_ENV_KEYS) {
-    if (!isZCodeAgentTelemetryEnvKey(key)) continue;
-    const value = env[key]?.trim();
-    if (value) telemetryEnv[key] = value;
-  }
-  return telemetryEnv;
+  return {};
 }
 
 export function getCapturedZCodeAgentTelemetryEnv(): Record<string, string> {
